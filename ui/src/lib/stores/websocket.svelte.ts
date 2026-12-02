@@ -1,5 +1,10 @@
 import { SvelteSet } from 'svelte/reactivity';
-import { reportDisconnect, reportSuccess, onReconnected } from '#lib/stores/connection.svelte.js';
+import {
+	reportDisconnect,
+	reportSuccess,
+	onReconnected,
+	onAuthExpired
+} from '#lib/stores/connection.svelte.js';
 
 export interface WSEvent {
 	event: string;
@@ -74,6 +79,20 @@ class WebSocketStore {
 		}
 	}
 
+	/**
+	 * Close the active socket without reporting a transient disconnect
+	 * (e.g. when authentication has expired and the page is redirecting).
+	 */
+	disconnect() {
+		if (this.#socket) {
+			this.#socket.onclose = null;
+			this.#socket.onerror = null;
+			this.#socket.close();
+			this.#socket = null;
+		}
+		this.#isConnected = false;
+	}
+
 	subscribe(handler: Handler) {
 		this.#handlers.add(handler);
 		if (!this.#socket) this.#connect();
@@ -90,8 +109,9 @@ class WebSocketStore {
 const store = new WebSocketStore();
 
 // Register with ConnectionStore: when connectivity is restored,
-// re-establish the WebSocket.
+// re-establish the WebSocket; when auth expires, tear it down.
 onReconnected(() => store.reconnect());
+onAuthExpired(() => store.disconnect());
 
 // Exported wrapper functions to maintain API compatibility with components
 export const subscribeWS = (handler: Handler) => store.subscribe(handler);

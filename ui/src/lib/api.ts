@@ -6,8 +6,8 @@ import type {
 	VersionResponse,
 	ConfigResponse
 } from './types';
-import { reportAuthExpired, isAuthExpired } from './stores/connection.svelte';
-import { getRedirectUrl } from '#lib/utils.js';
+import { reportAuthExpired } from './stores/connection.svelte';
+import { apiFetchOptions, isAuthExpiredResponse } from '#lib/utils.js';
 
 const API_BASE = '/api';
 
@@ -16,46 +16,17 @@ function apiUrl(mode: string, params?: Record<string, string>): string {
 	return `${API_BASE}?${search}`;
 }
 
-function checkRedirect(res: Response, requestedUrl: string): boolean {
-	const redirectUrl = getRedirectUrl(res, requestedUrl);
-	if (redirectUrl) {
-		if (isAuthExpired()) {
-			return true;
-		}
-
+async function apiFetch(url: string, init?: RequestInit): Promise<Response> {
+	const res = await fetch(url, apiFetchOptions(init));
+	if (isAuthExpiredResponse(res)) {
 		reportAuthExpired();
-
-		setTimeout(() => {
-			window.location.href = redirectUrl;
-		}, 1500);
-		return true;
+		return new Promise<Response>(() => {}); // Never resolve or reject to suppress UI error states/toasts
 	}
-
-	// A same-origin 401 from /api (no redirect involved) means our session
-	// cookie is stale — e.g. the backend restarted and issued a new
-	// ephemeral session key. Reloading re-hits "/" and picks up a fresh
-	// cookie automatically.
-	if (res.status === 401) {
-		if (isAuthExpired()) {
-			return true;
-		}
-
-		reportAuthExpired();
-
-		setTimeout(() => {
-			window.location.reload();
-		}, 1500);
-		return true;
-	}
-
-	return false;
+	return res;
 }
 
 export async function fetchJSON<T>(url: string): Promise<T> {
-	const res = await fetch(url);
-	if (checkRedirect(res, url)) {
-		return new Promise(() => {}); // Never resolve or reject to suppress UI error states/toasts
-	}
+	const res = await apiFetch(url);
 	if (!res.ok) {
 		let message = `API ${res.status}: ${res.statusText}`;
 		try {
@@ -132,10 +103,7 @@ export async function setConfig(
 	// mode must be in the URL query string — the backend routes on
 	// r.URL.Query().Get("mode"), not FormValue.
 	const url = apiUrl('set_config');
-	const res = await fetch(url, { method: 'POST', body: form });
-	if (checkRedirect(res, url)) {
-		return new Promise(() => {});
-	}
+	const res = await apiFetch(url, { method: 'POST', body: form });
 	if (!res.ok) {
 		let message = `Set Config ${res.status}: ${res.statusText}`;
 		try {
@@ -156,10 +124,7 @@ export async function postAction(
 	params?: Record<string, string>
 ): Promise<StatusResponse> {
 	const url = apiUrl(mode, params);
-	const res = await fetch(url, { method: "POST" });
-	if (checkRedirect(res, url)) {
-		return new Promise(() => {});
-	}
+	const res = await apiFetch(url, { method: 'POST' });
 	if (!res.ok) {
 		let message = `Action ${res.status}: ${res.statusText}`;
 		try {
@@ -191,10 +156,7 @@ export async function uploadNzb(
 	// mode must be in the URL query string — the backend routes on
 	// r.URL.Query().Get("mode"), not FormValue.
 	const url = apiUrl('addfile');
-	const res = await fetch(url, { method: 'POST', body: form });
-	if (checkRedirect(res, url)) {
-		return new Promise(() => {});
-	}
+	const res = await apiFetch(url, { method: 'POST', body: form });
 	if (!res.ok) {
 		throw new Error(`Upload ${res.status}: ${res.statusText}`);
 	}

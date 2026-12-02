@@ -1,11 +1,12 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-// Stub window.location to capture redirect href assignments
+// Stub window.location to capture reload calls
 const mockLocation = {
 	href: 'http://localhost/app',
 	origin: 'http://localhost',
 	pathname: '/app',
-	searchParams: new URLSearchParams()
+	searchParams: new URLSearchParams(),
+	reload: vi.fn()
 };
 
 const originalLocation = window.location;
@@ -20,6 +21,7 @@ vi.stubGlobal('fetch', mockFetch);
 import {
 	isConnected,
 	isAuthExpired,
+	isAuthReloadSuppressed,
 	getLastError,
 	getNextRetryAt,
 	isProbing,
@@ -28,7 +30,9 @@ import {
 	reportAuthExpired,
 	reportSuccess,
 	retryNow,
-	onReconnected
+	onReconnected,
+	onAuthExpired,
+	resetConnectionStoreForTest
 } from './connection.svelte';
 
 describe('ConnectionStore', () => {
@@ -36,12 +40,14 @@ describe('ConnectionStore', () => {
 		vi.useFakeTimers();
 		vi.clearAllMocks();
 		mockFetch.mockReset();
-		
+		window.sessionStorage.clear();
+
 		// Reset location mockup
 		mockLocation.href = 'http://localhost/app';
-		
+		mockLocation.reload.mockReset();
+
 		// Restore to clean/success state before each test
-		reportSuccess();
+		resetConnectionStoreForTest();
 	});
 
 	afterEach(() => {
@@ -128,8 +134,12 @@ describe('ConnectionStore', () => {
 		// Advance timers to trigger the first probe
 		await vi.runOnlyPendingTimersAsync();
 
-		expect(mockFetch).toHaveBeenCalledWith('/api?mode=version&output=json');
-		
+		expect(mockFetch).toHaveBeenCalledTimes(1);
+		const [probeUrl, probeOpts] = mockFetch.mock.calls[0];
+		expect(probeUrl).toBe('/api?mode=version&output=json');
+		expect(probeOpts.redirect).toBe('manual');
+		expect(new Headers(probeOpts.headers).get('Accept')).toBe('application/json');
+
 		// Still disconnected, so next probe should be scheduled (with exponential backoff)
 		expect(isConnected()).toBe(false);
 		expect(getNextRetryAt()).not.toBeNull();
@@ -140,6 +150,8 @@ describe('ConnectionStore', () => {
 		// Mock a successful fetch
 		mockFetch.mockResolvedValue({
 			ok: true,
+			status: 200,
+			type: 'basic',
 			url: 'http://localhost/api?mode=version&output=json'
 		});
 
@@ -156,13 +168,15 @@ describe('ConnectionStore', () => {
 		expect(callback).toHaveBeenCalled();
 	});
 
-	it('should trigger authExpired and redirect on redirect responses during probe', async () => {
-		// Mock a redirect response (response URL differs and not starting with /api)
+	it('should trigger authExpired and navigate to current URL on opaqueredirect during probe', async () => {
 		mockFetch.mockResolvedValue({
-			ok: true,
-			redirected: true,
-			url: 'http://localhost/login?redirect=%2Fapi'
+			ok: false,
+			status: 0,
+			type: 'opaqueredirect'
 		});
+
+		const authCb = vi.fn();
+		const unsub = onAuthExpired(authCb);
 
 		reportDisconnect('socket closed');
 		expect(isConnected()).toBe(false);
@@ -170,16 +184,94 @@ describe('ConnectionStore', () => {
 		// Trigger probe
 		await vi.runOnlyPendingTimersAsync();
 
-		// Should flag auth expired immediately
 		expect(isAuthExpired()).toBe(true);
 		expect(isConnected()).toBe(false);
+		expect(isProbing()).toBe(false);
+		expect(authCb).toHaveBeenCalledTimes(1);
 
-		// Redirection happens after 1.5s timeout
+		// Navigation happens after 1.5s banner delay
+		expect(mockLocation.reload).not.toHaveBeenCalled();
 		await vi.advanceTimersByTimeAsync(1500);
+		expect(mockLocation.reload).toHaveBeenCalledTimes(1);
 
-		// Redirect URL should have been updated with the current SPA location
-		expect(mockLocation.href).toContain('http://localhost/login');
-		expect(mockLocation.href).toContain('redirect=http%3A%2F%2Flocalhost%2Fapp');
+		unsub();
+	});
+
+	it('should trigger authExpired and reload on 401 during probe', async () => {
+		mockFetch.mockResolvedValue({
+			ok: false,
+			status: 401,
+			type: 'basic'
+		});
+
+		reportDisconnect('socket closed');
+		await vi.runOnlyPendingTimersAsync();
+
+		expect(isAuthExpired()).toBe(true);
+		await vi.advanceTimersByTimeAsync(1500);
+		expect(mockLocation.reload).toHaveBeenCalledTimes(1);
+	});
+
+	it('should reload immediately when reportAuthExpired({ immediate: true }) is called', () => {
+		reportAuthExpired({ immediate: true });
+		expect(isAuthExpired()).toBe(true);
+		expect(mockLocation.reload).toHaveBeenCalledTimes(1);
+	});
+
+	it('should be idempotent when reportAuthExpired is called multiple times', async () => {
+		const authCb = vi.fn();
+		const unsub = onAuthExpired(authCb);
+
+		reportAuthExpired();
+		reportAuthExpired();
+
+		expect(authCb).toHaveBeenCalledTimes(1);
+		await vi.advanceTimersByTimeAsync(1500);
+		expect(mockLocation.reload).toHaveBeenCalledTimes(1);
+
+		unsub();
+	});
+
+	it('should ignore late reportSuccess calls once authExpired is set', async () => {
+		const reconnectCb = vi.fn();
+		const unsub = onReconnected(reconnectCb);
+
+		reportAuthExpired();
+		// A slow pre-expiry 200 or open-endpoint probe must not undo expiry
+		reportSuccess();
+
+		expect(isAuthExpired()).toBe(true);
+		expect(isConnected()).toBe(false);
+		expect(reconnectCb).not.toHaveBeenCalled();
+		expect(window.sessionStorage.getItem('gonzbd_auth_reload_at')).not.toBeNull();
+
+		await vi.advanceTimersByTimeAsync(1500);
+		expect(mockLocation.reload).toHaveBeenCalledTimes(1);
+
+		unsub();
+	});
+
+	it('should suppress auto-reload when already reloaded within cooldown window', async () => {
+		// Simulate a recent auth reload 5 seconds ago
+		window.sessionStorage.setItem('gonzbd_auth_reload_at', String(Date.now() - 5000));
+
+		reportAuthExpired();
+
+		expect(isAuthExpired()).toBe(true);
+		expect(isAuthReloadSuppressed()).toBe(true);
+
+		await vi.advanceTimersByTimeAsync(60000);
+		expect(mockLocation.reload).not.toHaveBeenCalled();
+	});
+
+	it('should ignore late reportFailure and reportDisconnect calls once authExpired is set', () => {
+		reportAuthExpired();
+		reportFailure('late fetch error');
+		reportDisconnect('late ws close');
+
+		expect(isAuthExpired()).toBe(true);
+		expect(getLastError()).toBe('Authentication expired');
+		expect(getNextRetryAt()).toBeNull();
 	});
 
 	it('should cancel pending timers and probe immediately when retryNow is called', () => {

@@ -6,7 +6,9 @@ import {
 	formatTimestamp,
 	formatCommit,
 	commitUrl,
-	formatBuildLabel
+	formatBuildLabel,
+	apiFetchOptions,
+	isAuthExpiredResponse
 } from './utils';
 
 describe('build info helpers', () => {
@@ -141,5 +143,66 @@ describe('getCookie', () => {
 	it('does not match partial cookie names', () => {
 		document.cookie = 'my_gonzbd_apikey=wrong';
 		expect(getCookie('gonzbd_apikey')).toBeNull();
+	});
+});
+
+describe('apiFetchOptions', () => {
+	it('sets redirect: manual and Accept: application/json by default', () => {
+		const opts = apiFetchOptions();
+		expect(opts.redirect).toBe('manual');
+		expect(new Headers(opts.headers).get('Accept')).toBe('application/json');
+	});
+
+	it('preserves caller method, body, and custom headers while enforcing redirect: manual', () => {
+		const form = new FormData();
+		const opts = apiFetchOptions({
+			method: 'POST',
+			body: form,
+			headers: { 'X-Custom': '1' }
+		});
+		expect(opts.method).toBe('POST');
+		expect(opts.body).toBe(form);
+		expect(opts.redirect).toBe('manual');
+		const headers = new Headers(opts.headers);
+		expect(headers.get('Accept')).toBe('application/json');
+		expect(headers.get('X-Custom')).toBe('1');
+	});
+
+	it('preserves explicit Accept header when provided', () => {
+		const opts = apiFetchOptions({ headers: { Accept: 'text/plain' } });
+		expect(new Headers(opts.headers).get('Accept')).toBe('text/plain');
+	});
+});
+
+describe('isAuthExpiredResponse', () => {
+	it('returns true for opaqueredirect responses', () => {
+		expect(isAuthExpiredResponse({ type: 'opaqueredirect', status: 0, ok: false } as Response)).toBe(true);
+	});
+
+	it('returns true for 401 Unauthorized responses', () => {
+		expect(isAuthExpiredResponse({ type: 'basic', status: 401, ok: false } as Response)).toBe(true);
+	});
+
+	it('returns true for 200 OK text/html responses (inline login page)', () => {
+		const res = {
+			type: 'basic',
+			status: 200,
+			ok: true,
+			headers: new Headers({ 'Content-Type': 'text/html; charset=utf-8' })
+		} as unknown as Response;
+		expect(isAuthExpiredResponse(res)).toBe(true);
+	});
+
+	it('returns false for normal 200 JSON responses and 403/500 errors', () => {
+		const okJson = {
+			type: 'basic',
+			status: 200,
+			ok: true,
+			headers: new Headers({ 'Content-Type': 'application/json' })
+		} as unknown as Response;
+		expect(isAuthExpiredResponse(okJson)).toBe(false);
+		expect(isAuthExpiredResponse({ type: 'basic', status: 403, ok: false } as Response)).toBe(false);
+		expect(isAuthExpiredResponse({ type: 'basic', status: 500, ok: false } as Response)).toBe(false);
+		expect(isAuthExpiredResponse(null)).toBe(false);
 	});
 });
