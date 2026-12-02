@@ -76,24 +76,40 @@ export type WithoutChildrenOrChild<T> = Omit<T, 'children' | 'child'>;
 
 export type WithoutChild<T> = Omit<T, 'child'>;
 
-export function getRedirectUrl(res: Response, requestedUrl: string): string | null {
-	if (!res || !res.url) return null;
-
-	const reqURL = new URL(requestedUrl, window.location.origin);
-	const resURL = new URL(res.url);
-
-	const crossOriginRedirect = resURL.origin !== reqURL.origin;
-	const sameOriginAuthRedirect = res.redirected && !resURL.pathname.startsWith('/api');
-
-	if (crossOriginRedirect || sameOriginAuthRedirect) {
-		const targetURL = new URL(res.url);
-		for (const [key, value] of targetURL.searchParams.entries()) {
-			if (value.includes('/api')) {
-				targetURL.searchParams.set(key, window.location.href);
-			}
-		}
-		return targetURL.href;
+/**
+ * Build RequestInit for same-origin API calls so forward-auth proxies
+ * (Tinyauth, Authelia, Authentik, oauth2-proxy, etc.) never cause a
+ * cross-origin 302 CORS TypeError:
+ *  - `redirect: 'manual'` resolves 3xx redirects as `type === 'opaqueredirect'`
+ *    instead of following them across origins.
+ *  - `Accept: application/json` signals API intent so proxies that negotiate
+ *    content return 401 instead of an HTML redirect.
+ */
+export function apiFetchOptions(init?: RequestInit): RequestInit {
+	const headers = new Headers(init?.headers);
+	if (!headers.has('Accept')) {
+		headers.set('Accept', 'application/json');
 	}
-	return null;
+	return {
+		...init,
+		redirect: 'manual',
+		headers
+	};
+}
+
+/**
+ * Detect whether a fetch Response to a JSON API endpoint indicates an expired
+ * authentication session:
+ *  - `opaqueredirect`: a 3xx redirect intercepted under `redirect: 'manual'`
+ *  - `401`: proxy API rejection or GoNZBD stale ephemeral session cookie
+ *  - `200 text/html`: proxy served a login page inline instead of JSON
+ */
+export function isAuthExpiredResponse(res: Response | null | undefined): boolean {
+	if (!res) return false;
+	if (res.type === 'opaqueredirect') return true;
+	if (res.status === 401) return true;
+	const contentType = res.headers?.get?.('content-type')?.toLowerCase() ?? '';
+	if (res.ok && contentType.includes('text/html')) return true;
+	return false;
 }
 

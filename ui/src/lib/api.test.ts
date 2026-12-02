@@ -68,6 +68,71 @@ describe('API Wrappers', () => {
 				'API 404: Not Found'
 			);
 		});
+
+		it('passes redirect: manual and Accept: application/json to fetch', async () => {
+			mockOk({ version: '1.0.0' });
+			await fetchJSON('/api?mode=version&output=json');
+			const [, opts] = mockFetch.mock.calls[0];
+			expect(opts.redirect).toBe('manual');
+			expect(new Headers(opts.headers).get('Accept')).toBe('application/json');
+		});
+
+		it('suppresses rejection and triggers auth-expired state on opaqueredirect', async () => {
+			const { isAuthExpired, resetConnectionStoreForTest } = await import(
+				'./stores/connection.svelte'
+			);
+			resetConnectionStoreForTest();
+			mockFetch.mockResolvedValue({
+				ok: false,
+				status: 0,
+				type: 'opaqueredirect'
+			});
+
+			let settled = false;
+			fetchJSON('/api?mode=queue&output=json').then(
+				() => {
+					settled = true;
+				},
+				() => {
+					settled = true;
+				}
+			);
+			await Promise.resolve();
+			await Promise.resolve();
+
+			expect(isAuthExpired()).toBe(true);
+			expect(settled).toBe(false);
+			resetConnectionStoreForTest();
+		});
+
+		it('suppresses rejection and triggers auth-expired state on 200 text/html', async () => {
+			const { isAuthExpired, resetConnectionStoreForTest } = await import(
+				'./stores/connection.svelte'
+			);
+			resetConnectionStoreForTest();
+			mockFetch.mockResolvedValue({
+				ok: true,
+				status: 200,
+				type: 'basic',
+				headers: new Headers({ 'Content-Type': 'text/html; charset=utf-8' })
+			});
+
+			let settled = false;
+			fetchJSON('/api?mode=queue&output=json').then(
+				() => {
+					settled = true;
+				},
+				() => {
+					settled = true;
+				}
+			);
+			await Promise.resolve();
+			await Promise.resolve();
+
+			expect(isAuthExpired()).toBe(true);
+			expect(settled).toBe(false);
+			resetConnectionStoreForTest();
+		});
 	});
 
 	// ── fetchQueue ─────────────────────────────────────────

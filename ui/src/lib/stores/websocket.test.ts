@@ -3,11 +3,16 @@ import type { WSEvent } from './websocket.svelte';
 
 
 // Mock ConnectionStore — WS store reports success/failure to it.
+let authExpiredHandler: (() => void) | null = null;
 vi.mock('./connection.svelte', () => ({
 	reportFailure: vi.fn(),
 	reportDisconnect: vi.fn(),
 	reportSuccess: vi.fn(),
-	onReconnected: vi.fn(() => vi.fn())
+	onReconnected: vi.fn(() => vi.fn()),
+	onAuthExpired: vi.fn((cb: () => void) => {
+		authExpiredHandler = cb;
+		return vi.fn();
+	})
 }));
 
 // Create a mock WebSocket class
@@ -195,5 +200,26 @@ describe('websocket store', () => {
 
 		// No new socket should have been created (only the original).
 		expect(MockWebSocket.instances.length).toBe(1);
+	});
+
+	it('closes active socket silently without reporting disconnect when auth expires', async () => {
+		authExpiredHandler = null;
+		const { reportDisconnect } = await import('./connection.svelte');
+		vi.mocked(reportDisconnect).mockClear();
+		const { subscribeWS, getWSStatus } = await import('./websocket.svelte');
+		const handler = vi.fn();
+
+		const unsub = subscribeWS(handler);
+		const ws = MockWebSocket.instances[0];
+		ws.simulateOpen();
+		expect(getWSStatus()).toBe(true);
+		expect(authExpiredHandler).not.toBeNull();
+
+		authExpiredHandler!();
+		expect(ws.readyState).toBe(3);
+		expect(getWSStatus()).toBe(false);
+		expect(reportDisconnect).not.toHaveBeenCalled();
+
+		unsub();
 	});
 });
