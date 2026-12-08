@@ -565,39 +565,46 @@ Both par2 engines are handed one candidate list, which `RepairStage.repairSets` 
    Rule 3).
 
    A par2 set made over an archive that was never posted is a third kind of
-   set `repair` skips. A
-   poster who par2'd a RAR and then uploaded what it holds as loose files,
-   with a par2 set of their own, leaves a set whose every entry matches
-   nothing delivered and cannot be rebuilt without recovery blocks nobody
-   posted. With none on disk a repair of it can only fail the job on a file
-   it never had; the judgement does not check that none are, so a set with
-   enough blocks held would be skipped rather than rebuilt into an archive
-   nobody needs.
+   set `repair` skips. A poster who par2'd a RAR and then uploaded what it
+   holds as loose files, with a par2 set of their own, leaves a set whose
+   every entry matches no file in the directory and cannot be rebuilt without
+   recovery blocks nobody posted. With none on disk a repair of it can only
+   fail the job on a file it never had; the judgement does not check that none
+   are, so a set with enough blocks held would be skipped rather than rebuilt
+   into an archive nobody needs.
    quickcheck records such a set (`absentArchiveSets` in
    `stage_quickcheck.go`, `Job.absentPar2Sets`), leaves it out of the verdict
-   as it does a deferred one, and `repair` skips it by that record. A set
-   qualifies only when every one of its entries is undelivered and named as
-   an archive (`unpack.Classify`; a plain name missing is a file the release
-   lost, and an undescribed entry's placeholder names no archive); none of
-   them has the first-16 KB hash and length of an entry that was delivered (a
-   second set over a RAR another set already claimed leaves its own entry
-   unmatched while the file is on disk); no delivered data file went
-   unclaimed by any entry (`par2.Identification.Unclaimed`: an obfuscated
-   archive damaged inside its first 16 KB matches no entry, and is exactly
-   what such a set repairs — Layout A; only top-level files are listed, as
-   identification reads one directory level); and the delivered entries of
-   the other sets, of which there must be some so that a set still checks
-   what was delivered, cover at least 95% of the archive's size
-   (`absentCoverage`), so that a sample's own set does not stand for a
-   release whose payload was never in the NZB. The ratio is a heuristic: the
-   post that prompted it delivered 462,169,063 loose bytes against a
-   462,173,128-byte archive. quickcheck makes the judgement only for a job
-   with no failed article (`Job.FailedBytes`): the archive may be the file
-   that failed to download. It is quickcheck's alone, so with quickcheck
-   disabled `repair` runs such a set and fails on it. The download path's
-   decision to fetch recovery volumes (`par2Verdict`) does not read the
-   record; it still fetches them for such a post.
-   A DirectUnpack success does not bypass `repair`. It shows only that the RAR sets
+   as it does a deferred one, and `repair` skips it by that record. "Matches
+   no file" is read from `par2.Identification` (`Files` against
+   `Unaccounted`), so a file on disk that the manifest does not list, one
+   DirectUnpack extracted, counts as a file. A set qualifies only when every
+   one of its entries matched no file and is named as an archive
+   (`unpack.Classify`; a plain name missing is a file the release lost, and an
+   undescribed entry's placeholder names no archive); none of them has the
+   first-16 KB hash and length of an entry that did match (a second set over a
+   RAR another set already claimed leaves its own entry unmatched while the
+   file is on disk); no data file in the directory went unclaimed by any
+   entry (`par2.Identification.Unclaimed`: an obfuscated archive damaged
+   inside its first 16 KB matches no entry, and is exactly what such a set
+   repairs, Layout A; only top-level files are listed, as identification reads
+   one directory level, and a job with DirectUnpack output or retry leftovers
+   there is not judged); and the entries the other sets matched, of which
+   there must be some so that a set still checks what was delivered, cover at
+   least 95% of the combined size of the distinct archives the absent sets
+   protect (`absentCoverage`), so that a sample's own set does not stand for a
+   release whose payload was never in the NZB. A file matched by name at the
+   wrong length credits no bytes. The ratio is a heuristic: the post that
+   prompted it delivered 462,169,063 loose bytes against a 462,173,128-byte
+   archive. The sizes come from par2 packets, so the sums saturate and the
+   comparison is made at 128 bits. quickcheck makes the judgement only for a
+   job whose content lost no article (`Job.ContentFailedBytes`): the archive
+   may be the file that failed to download. A par2 file that lost one is not
+   content, and the download path fetches recovery volumes for such a post, so
+   a routine lost volume article does not undo it. The record is quickcheck's
+   alone, so with quickcheck disabled `repair` runs such a set and fails on
+   it. The download path's decision to fetch recovery volumes (`par2Verdict`)
+   does not read the record; it still fetches them for such a post.
+A DirectUnpack success does not bypass `repair`. It shows only that the RAR sets
    DirectUnpack extracted are intact, and says nothing of a loose file beside
    them — a payload `.mkv`, a sample, a `.zip` — or of an archive set
    `unpack.Scan` cannot see by name. Until #953 a `NotRun` job whose archives

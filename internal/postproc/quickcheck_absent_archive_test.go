@@ -122,12 +122,10 @@ func TestQuickCheck_SetForAMissingPlainFileIsNotAbsent(t *testing.T) {
 	}
 }
 
-// A job that lost articles is not one whose missing archive was simply never
-// posted: the archive may be what failed to download. gone.bin here is a file
-// of the NZB whose only article failed, so it was never delivered.
-func TestQuickCheck_FailedArticleKeepsTheArchiveSetRepaired(t *testing.T) {
-	t.Parallel()
-
+// failedArticleJob is the absent-archive post with one more file in its NZB,
+// goneName, whose only article failed, so it was never delivered.
+func failedArticleJob(t *testing.T, goneName string) *Job {
+	t.Helper()
 	dir := t.TempDir()
 	copyToDir(t, par2LayoutFixture("layout_a", "Real.Name.par2"), dir)
 	copyToDir(t, par2LayoutFixture("", "data.par2"), dir)
@@ -138,7 +136,7 @@ func TestQuickCheck_FailedArticleKeepsTheArchiveSetRepaired(t *testing.T) {
 	j := job.New("failed-article", "failed-article.nzb", job.Policy{})
 	if err := j.AttachContent(job.NewManifest([]job.JobFile{
 		{Subject: "data.bin", Bytes: int64(len(data)), Articles: []job.JobArticle{{ID: "d@t", Bytes: len(data)}}},
-		{Subject: "gone.bin", Bytes: 100, Articles: []job.JobArticle{{ID: "g@t", Bytes: 100}}},
+		{Subject: goneName, Bytes: 100, Articles: []job.JobArticle{{ID: "g@t", Bytes: 100}}},
 	})); err != nil {
 		t.Fatal(err)
 	}
@@ -149,16 +147,83 @@ func TestQuickCheck_FailedArticleKeepsTheArchiveSetRepaired(t *testing.T) {
 	if err := j.MarkArticleFailed(1, job.WholeArticle); err != nil {
 		t.Fatal(err)
 	}
-	pj := &Job{Job: j, DownloadDir: dir, FinalDir: dir, PP: types.PPDelete}
+	return &Job{Job: j, DownloadDir: dir, FinalDir: dir, PP: types.PPDelete}
+}
+
+// A job that lost content is not one whose missing archive was simply never
+// posted: the archive may be what failed to download.
+func TestQuickCheck_FailedContentArticleKeepsTheArchiveSetRepaired(t *testing.T) {
+	t.Parallel()
+
+	pj := failedArticleJob(t, "gone.bin")
 	qc, repair, _ := layoutStages()
 
 	runStages(t, pj, qc, repair)
 
-	if j.FailedBytes() == 0 {
-		t.Fatal("the fixture failed no article, so it cannot show the gate")
+	if pj.Job.ContentFailedBytes() == 0 {
+		t.Fatal("the fixture failed no content article, so it cannot show the gate")
 	}
 	if pj.par2Absent("Real.Name") {
-		t.Error("Real.Name was recorded absent for a job with a failed article")
+		t.Error("Real.Name was recorded absent for a job with a failed content article")
+	}
+}
+
+// The download path fetches recovery volumes for such a post, and a volume
+// that lost an article is a routine Usenet condition that damaged no content
+// (JobProgress.ContentFailedBytes), so it must not undo the judgement.
+func TestQuickCheck_FailedRecoveryVolumeArticleDoesNotBlockTheJudgement(t *testing.T) {
+	t.Parallel()
+
+	pj := failedArticleJob(t, "Real.Name.vol0+2.par2")
+	qc, repair, _ := layoutStages()
+
+	stageErrs := runStages(t, pj, qc, repair)
+
+	if pj.Job.FailedBytes() == 0 || pj.Job.ContentFailedBytes() != 0 {
+		t.Fatalf("FailedBytes = %d, ContentFailedBytes = %d: the fixture must fail a par2 article and no content one",
+			pj.Job.FailedBytes(), pj.Job.ContentFailedBytes())
+	}
+	if !pj.par2Absent("Real.Name") {
+		t.Errorf("absentPar2Sets = %v: a lost recovery-volume article kept the set from being judged. stage errors: %v",
+			pj.absentPar2Sets, stageErrs)
+	}
+}
+
+// A file on disk that the job's manifest does not list — one DirectUnpack
+// extracted into the directory, say — is still a file the set describes.
+// Real.Name.rar is written here by hand, as that extraction would leave it.
+func TestQuickCheck_FileOnDiskOutsideTheManifestIsNotAbsent(t *testing.T) {
+	t.Parallel()
+
+	job, dir := absentArchiveJob(t)
+	if err := os.WriteFile(filepath.Join(dir, "Real.Name.rar"), fixtureBytes(t, "layout_a", "d8f7a6.rar"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	qc, _, _ := layoutStages()
+
+	runQuickCheck(t, qc, job)
+
+	if job.par2Absent("Real.Name") {
+		t.Error("Real.Name was recorded absent although Real.Name.rar is in the directory")
+	}
+}
+
+// A name match at the wrong length claims the entry, and the entry's declared
+// size says nothing of the file: a ten-byte data.bin is not 4 KB of delivered
+// data, and must not vouch for an archive's absence.
+func TestQuickCheck_NameMatchAtTheWrongLengthCreditsNoBytes(t *testing.T) {
+	t.Parallel()
+
+	job, dir := absentArchiveJob(t)
+	if err := os.WriteFile(filepath.Join(dir, "data.bin"), []byte("ten bytes!"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	qc, _, _ := layoutStages()
+
+	runQuickCheck(t, qc, job)
+
+	if job.par2Absent("Real.Name") {
+		t.Error("Real.Name was recorded absent on the strength of a data.bin whose length is not the one par2 records")
 	}
 }
 
@@ -211,11 +276,17 @@ func TestAbsentArchiveSets(t *testing.T) {
 	}
 	rar := desc("Real.Name.rar", "archive", 100*mb, 1)
 	rar2 := desc("Real.Name.r00", "archive", mb, 2)
+	rarB := desc("Other.Name.rar", "archive2", 100*mb, 7)
+	rarC := desc("Third.Name.rar", "archive", 100*mb, 8)
+	sameRAR := desc("Real.Name.rar", "archive2", 100*mb, 1) // rar's content, from a second set
 	plain := desc("feature.bin", "archive", 10*mb, 3)
 	undescribed := par2.FileDesc{FileName: "<undescribed par2 file 2>", Set: "archive", Undescribed: true}
 	data := desc("data.bin", "data", 100*mb, 4)
 	small := desc("sample.mkv", "data", 10*mb, 5)
-	sameRAR := desc("data.rar", "data", 100*mb, 1) // the first-16 KB hash and length of rar
+	onDisk := func(name string, fd par2.FileDesc) par2.Identified { return par2.Identified{OnDisk: name, Desc: fd} }
+	// Past the 64-bit range: with ceil(2^64/95) the product wraps to 59, and
+	// three of these wrap their sum to 5.
+	const huge = uint64(194176253407468965)
 
 	for _, tc := range []struct {
 		name  string
@@ -225,43 +296,63 @@ func TestAbsentArchiveSets(t *testing.T) {
 		want  []string
 	}{
 		{"archive set beside a set that claims the data",
-			[]par2.Identified{{OnDisk: "data.bin", Desc: data}}, []par2.FileDesc{rar}, nil, []string{"archive"}},
+			[]par2.Identified{onDisk("data.bin", data)}, []par2.FileDesc{rar}, nil, []string{"archive"}},
 		{"every entry of the set is an archive",
-			[]par2.Identified{{OnDisk: "data.bin", Desc: data}}, []par2.FileDesc{rar, rar2}, nil, []string{"archive"}},
+			[]par2.Identified{onDisk("data.bin", data)}, []par2.FileDesc{rar, rar2}, nil, []string{"archive"}},
 		{"one entry is not an archive",
-			[]par2.Identified{{OnDisk: "data.bin", Desc: data}}, []par2.FileDesc{rar, plain}, nil, nil},
-		{"a delivered file no entry claimed",
-			[]par2.Identified{{OnDisk: "data.bin", Desc: data}}, []par2.FileDesc{rar}, []string{"stray"}, nil},
+			[]par2.Identified{onDisk("data.bin", data)}, []par2.FileDesc{rar, plain}, nil, nil},
+		{"a file in the directory no entry claimed",
+			[]par2.Identified{onDisk("data.bin", data)}, []par2.FileDesc{rar}, []string{"stray"}, nil},
 		{"nothing delivered is claimed by another set",
 			nil, []par2.FileDesc{rar}, nil, nil},
 		{"nothing delivered, and no sizes recorded to compare",
 			nil, []par2.FileDesc{desc("Real.Name.rar", "archive", 0, 1)}, nil, nil},
 		{"an undescribed entry has no name to judge",
-			[]par2.Identified{{OnDisk: "data.bin", Desc: data}}, []par2.FileDesc{rar, undescribed}, nil, nil},
-		{"the set also holds an entry that was delivered",
-			[]par2.Identified{
-				{OnDisk: "data.bin", Desc: data},
-				{OnDisk: "data.bin", Desc: desc("data.bin", "archive", 100*mb, 4)},
-			}, []par2.FileDesc{rar}, nil, nil},
+			[]par2.Identified{onDisk("data.bin", data)}, []par2.FileDesc{rar, undescribed}, nil, nil},
+		{"the set also holds an entry that matched a file",
+			[]par2.Identified{onDisk("data.bin", data), onDisk("data.bin", desc("data.bin", "archive", 100*mb, 4))},
+			[]par2.FileDesc{rar}, nil, nil},
 		// The release's payload was never in the NZB: a sample's own set is
 		// all that was delivered.
 		{"delivered entries cover a tenth of the archive",
-			[]par2.Identified{{OnDisk: "sample.mkv", Desc: small}}, []par2.FileDesc{rar}, nil, nil},
+			[]par2.Identified{onDisk("sample.mkv", small)}, []par2.FileDesc{rar}, nil, nil},
 		{"delivered entries cover just under the threshold",
-			[]par2.Identified{{OnDisk: "data.bin", Desc: desc("data.bin", "data", 94*mb, 4)}}, []par2.FileDesc{rar}, nil, nil},
+			[]par2.Identified{onDisk("data.bin", desc("data.bin", "data", 94*mb, 4))}, []par2.FileDesc{rar}, nil, nil},
 		{"delivered entries cover the threshold",
-			[]par2.Identified{{OnDisk: "data.bin", Desc: desc("data.bin", "data", 95*mb, 4)}}, []par2.FileDesc{rar}, nil, []string{"archive"}},
-		// A second set over a RAR another set already claimed: its entry is
-		// unmatched, but the file is on disk.
-		{"an entry has the content of a delivered one",
-			[]par2.Identified{{OnDisk: "data.rar", Desc: sameRAR}}, []par2.FileDesc{rar}, nil, nil},
+			[]par2.Identified{onDisk("data.bin", desc("data.bin", "data", 95*mb, 4))}, []par2.FileDesc{rar}, nil, []string{"archive"}},
+		// Sizes add across entries, sets and archives.
+		{"two delivered entries of one set add",
+			[]par2.Identified{onDisk("a.bin", desc("a.bin", "data", 60*mb, 4)), onDisk("b.bin", desc("b.bin", "data", 40*mb, 6))},
+			[]par2.FileDesc{rar}, nil, []string{"archive"}},
+		{"delivered entries of two sets add",
+			[]par2.Identified{onDisk("a.bin", desc("a.bin", "data", 60*mb, 4)), onDisk("b.bin", desc("b.bin", "other", 40*mb, 6))},
+			[]par2.FileDesc{rar}, nil, []string{"archive"}},
+		{"two archives of one set add",
+			[]par2.Identified{onDisk("data.bin", data)}, []par2.FileDesc{rar, rarC}, nil, nil},
+		{"two archives in two sets add",
+			[]par2.Identified{onDisk("data.bin", data)}, []par2.FileDesc{rar, rarB}, nil, nil},
+		{"two sets over one archive count it once",
+			[]par2.Identified{onDisk("data.bin", data)}, []par2.FileDesc{rar, sameRAR}, nil, []string{"archive", "archive2"}},
+		// An entry matched by name at the wrong length is covered by the
+		// stage-level test; here, an entry with a matched one's content.
+		{"an entry has the content of a matched one",
+			[]par2.Identified{onDisk("data.rar", desc("data.rar", "data", 100*mb, 1))}, []par2.FileDesc{rar}, nil, nil},
+		// The sizes are untrusted.
+		{"an archive size too large to multiply",
+			[]par2.Identified{onDisk("data.bin", desc("data.bin", "data", 1, 4))},
+			[]par2.FileDesc{desc("Real.Name.rar", "archive", huge, 1)}, nil, nil},
+		{"archive sizes whose sum wraps",
+			[]par2.Identified{onDisk("data.bin", data)},
+			[]par2.FileDesc{desc("a.rar", "archive", 1<<63, 1), desc("b.rar", "archive", 1<<63, 2), desc("c.rar", "archive", 5, 3)}, nil, nil},
+		{"an archive recorded with no size",
+			[]par2.Identified{onDisk("data.bin", data)}, []par2.FileDesc{desc("Real.Name.rar", "archive", 0, 1)}, nil, nil},
 	} {
-		// No assembled-file list, so every identified entry counts as
-		// delivered (par2.Assessment.Undelivered).
-		a := par2.Assessment{ID: par2.Identification{Files: tc.files, Unaccounted: tc.un, Unclaimed: tc.extra}}
-		got := absentArchiveSets(a)
-		if !slices.Equal(got, tc.want) {
-			t.Errorf("%s: absentArchiveSets = %v, want %v", tc.name, got, tc.want)
-		}
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			a := par2.Assessment{ID: par2.Identification{Files: tc.files, Unaccounted: tc.un, Unclaimed: tc.extra}}
+			if got := absentArchiveSets(a); !slices.Equal(got, tc.want) {
+				t.Errorf("absentArchiveSets = %v, want %v", got, tc.want)
+			}
+		})
 	}
 }

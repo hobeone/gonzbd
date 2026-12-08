@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
+	"math"
+	"math/bits"
 	"slices"
 	"strings"
 
@@ -195,10 +197,13 @@ func (q *QuickCheckStage) recordVerdict(ctx context.Context, log *slog.Logger, j
 	// happened.
 	deferred := q.deferredSets(ctx, log, job, a)
 	job.deferredPar2Sets = deferred
-	// A job that lost an article has no evidence that an archive was never
-	// posted: it may be the file that failed to download.
+	// A job that lost an article of its content has no evidence that an
+	// archive was never posted: it may be the file that failed to download. A
+	// par2 file that lost one is not content (JobProgress.ContentFailedBytes),
+	// and the download path fetches recovery volumes for such a post, so a
+	// routine lost article there must not undo the judgement.
 	var absent []string
-	if job.Job.FailedBytes() == 0 {
+	if job.Job.ContentFailedBytes() == 0 {
 		absent = absentArchiveSets(a)
 	}
 	job.absentPar2Sets = absent
@@ -393,107 +398,126 @@ func (q *QuickCheckStage) deferredSets(ctx context.Context, log *slog.Logger, jo
 // absentArchiveSets returns, sorted, the par2 sets that protect only archives
 // nobody posted: a poster who par2'd a RAR and then uploaded what it holds as
 // loose files, with a par2 set of their own, leaves one set whose every entry
-// matches nothing delivered and cannot be rebuilt without recovery blocks that
-// were never posted. With no recovery blocks for it on disk, repairing it can
-// only fail the job on a file it never had; the judgement does not check that
-// none are held.
+// matches no file in the directory and cannot be rebuilt without recovery
+// blocks that were never posted. With no recovery blocks for it on disk,
+// repairing it can only fail the job on a file it never had; the judgement
+// does not check that none are held.
+//
+// "Matched" here is what Identification says is on disk (Files against
+// Unaccounted), not Assessment.Undelivered, which also counts a file on disk
+// that the job's manifest does not list, such as one DirectUnpack extracted.
 //
 // A set qualifies when all of:
-//  1. none of its entries was delivered, and every one is named as an archive
+//  1. none of its entries matched a file, and every one is named as an archive
 //     (unpack.Classify). par2 names are the poster's real names, so a plain
 //     name missing is a file the release lost. An undescribed entry carries a
 //     placeholder name (`git grep -n 'undescribed par2 file' -- internal/par2`
 //     finds it in fsops.go), which names no archive, so it disqualifies the set.
-//  2. none of its undelivered entries has the first-16 KB hash and length of an
-//     entry that was delivered. A second set over a RAR already claimed by
-//     another set leaves its own entry unmatched (a file is claimed by one
-//     entry), though the file is there and the set may hold the only blocks.
-//  3. no delivered data file went unclaimed (Identification.Unclaimed). An
-//     obfuscated archive damaged inside its first 16 KB matches no entry, and
-//     it is exactly what such a set repairs (Layout A), so any such file could
-//     be that archive.
-//  4. some other set claims a delivered file, and the delivered entries of the
-//     other sets cover at least absentCoverage of the archive's size. Without
-//     the first nothing checks what was delivered; without the second, a
-//     sample's own set would stand for a release whose payload was never in
-//     the NZB. What the archive held is what was posted loose, so the loose
-//     files are about its size when it is stored, and more when it compresses.
+//  2. none of its entries has the first-16 KB hash and length of an entry that
+//     matched. A second set over a RAR already claimed by another set leaves
+//     its own entry unmatched (a file is claimed by one entry), though the
+//     file is there and the set may hold the only blocks.
+//  3. no data file in the directory went unclaimed (Identification.Unclaimed).
+//     An obfuscated archive damaged inside its first 16 KB matches no entry,
+//     and it is exactly what such a set repairs (Layout A), so any such file
+//     could be that archive.
+//  4. the entries other sets matched cover at least absentCoverage of the
+//     combined size of the distinct archives these sets protect, and there is
+//     some such entry (the coverage cannot be met with none, since the
+//     archives' size is above zero). Without one nothing checks what was
+//     delivered; without the coverage, a sample's own set would stand for a
+//     release whose payload was never in the NZB. What an archive held is what
+//     was posted loose, so the loose files are about its size when it is
+//     stored, and more when it compresses. An entry matched by name at the
+//     wrong length credits nothing (Identified.LengthDiffers).
 //
 // Condition 4's ratio is a heuristic. The post that prompted it posted
 // 462,169,063 loose bytes against a 462,173,128-byte archive, which is 99.999%.
+// The sizes are read from par2 packets, so the sums saturate and the
+// comparison is made at 128 bits.
 //
 // It reads only the assessment. The caller adds the one thing the assessment
-// cannot say, that no article failed (Job.FailedBytes).
+// cannot say, that no content article failed (Job.ContentFailedBytes).
 func absentArchiveSets(a par2.Assessment) []string {
-	if len(a.ID.Unclaimed) > 0 {
+	if len(a.ID.Unclaimed) > 0 || len(a.ID.Unaccounted) == 0 {
 		return nil
-	}
-	type entryKey struct {
-		set, name string
-		hash16k   [16]byte
-		size      uint64
-	}
-	keyOf := func(fd par2.FileDesc) entryKey {
-		return entryKey{fd.Set, fd.FileName, fd.Hash16k, fd.FileSize}
 	}
 	type content struct {
 		hash16k [16]byte
 		size    uint64
 	}
+	contentOf := func(fd par2.FileDesc) content { return content{fd.Hash16k, fd.FileSize} }
 
-	undelivered := make(map[string][]par2.FileDesc)
-	notDelivered := make(map[entryKey]bool)
-	unmatched := a.Undelivered()
-	for _, fd := range unmatched {
-		undelivered[fd.Set] = append(undelivered[fd.Set], fd)
-		notDelivered[keyOf(fd)] = true
-	}
+	unmatched := make(map[string][]par2.FileDesc)
 	entries := make(map[string]int)
 	for _, fd := range a.ID.Unaccounted {
+		unmatched[fd.Set] = append(unmatched[fd.Set], fd)
 		entries[fd.Set]++
 	}
-	deliveredBytes := make(map[string]uint64)
-	deliveredContent := make(map[content]bool)
+	matchedBytes := make(map[string]uint64)
+	matchedContent := make(map[content]bool)
 	for _, f := range a.ID.Files {
 		entries[f.Desc.Set]++
-		if !notDelivered[keyOf(f.Desc)] {
-			deliveredBytes[f.Desc.Set] += f.Desc.FileSize
-			deliveredContent[content{f.Desc.Hash16k, f.Desc.FileSize}] = true
+		matchedContent[contentOf(f.Desc)] = true
+		if !f.LengthDiffers() {
+			matchedBytes[f.Desc.Set] = saturatingAdd(matchedBytes[f.Desc.Set], f.Desc.FileSize)
 		}
 	}
 
 	var absent []string
-	var absentSize, claimedBytes uint64
+	var claimedBytes uint64
+	absentContent := make(map[content]bool)
+	var absentSize uint64
 	for _, set := range slices.Sorted(maps.Keys(entries)) {
-		fds := undelivered[set]
+		fds := unmatched[set]
 		if len(fds) < entries[set] {
-			// Part of the set was delivered, so it protects delivered files.
-			claimedBytes += deliveredBytes[set]
+			// Part of the set matched a file, so it protects files on disk.
+			claimedBytes = saturatingAdd(claimedBytes, matchedBytes[set])
 			continue
 		}
 		disqualifies := func(fd par2.FileDesc) bool {
 			kind := unpack.Classify(unpack.MemberBaseName(fd.FileName))
-			return kind == unpack.UnknownArchive || deliveredContent[content{fd.Hash16k, fd.FileSize}]
+			return kind == unpack.UnknownArchive || matchedContent[contentOf(fd)]
 		}
-		if !slices.ContainsFunc(fds, disqualifies) {
-			absent = append(absent, set)
-			var size uint64
-			for _, fd := range fds {
-				size += fd.FileSize
+		if slices.ContainsFunc(fds, disqualifies) {
+			continue
+		}
+		absent = append(absent, set)
+		for _, fd := range fds {
+			if !absentContent[contentOf(fd)] {
+				absentContent[contentOf(fd)] = true
+				absentSize = saturatingAdd(absentSize, fd.FileSize)
 			}
-			absentSize = max(absentSize, size)
 		}
 	}
-	if len(absent) == 0 || claimedBytes == 0 || claimedBytes*100 < absentSize*absentCoverage {
+	if len(absent) == 0 || absentSize == 0 || !covers(claimedBytes, absentSize) {
 		return nil
 	}
 	return absent
 }
 
-// absentCoverage is the percentage of an absent archive's size that the
-// delivered entries of the other par2 sets must reach (absentArchiveSets,
-// condition 4).
+// absentCoverage is the percentage of the absent archives' combined size that
+// the entries of the other par2 sets must reach (absentArchiveSets, condition
+// 4).
 const absentCoverage = 95
+
+// saturatingAdd is a+b, or the largest uint64 where the sum overflows. par2
+// records sizes as untrusted 64-bit values.
+func saturatingAdd(a, b uint64) uint64 {
+	sum, carry := bits.Add64(a, b, 0)
+	if carry != 0 {
+		return math.MaxUint64
+	}
+	return sum
+}
+
+// covers reports claimed*100 >= absent*absentCoverage, computed at 128 bits so
+// that no pair of sizes wraps.
+func covers(claimed, absent uint64) bool {
+	claimedHi, claimedLo := bits.Mul64(claimed, 100)
+	absentHi, absentLo := bits.Mul64(absent, absentCoverage)
+	return claimedHi > absentHi || (claimedHi == absentHi && claimedLo >= absentLo)
+}
 
 // setsWithEntries returns the par2 sets that contributed any entry to id,
 // identified or not. A set whose index could not be read contributes none.
