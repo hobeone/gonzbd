@@ -1,7 +1,7 @@
 # Governs the plain `alpine` stages below only. Not interpolated into the
 # go-builder FROM line, which pins its own alpine-variant tag independently
 # instead — bump both together by hand when moving to a new Alpine release.
-ARG ALPINE_VERSION=3.24
+ARG ALPINE_VERSION=3.25
 
 # ---- Build UI ----
 # --platform=$BUILDPLATFORM: bun/vite's output (static JS/HTML/CSS) is the
