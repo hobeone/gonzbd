@@ -265,8 +265,8 @@ directory is left for a retry (#907):
 
 | Stage Name | Responsibilities | Skip / Gating Condition | Key Flags Updated |
 |---|---|---|---|
-| **`quickcheck`** | Relocates flat files into expected subdirs; verifies file CRC32s against par2 headers without executing `par2`; defers each par2 set that protects what an archive extracts to until after unpack; records each set that reads as nothing while no recovery volume is held. | Skipped if disabled or `PP < 1`. | Sets `quickCheck` to one of `NotRun` / `Clean` / `Damaged` / `Inconclusive` / `Unidentified`, `deferredPar2Sets` and `unverifiedPar2Sets`. |
-| **`repair`** | Executes native Go `go_par2` engine or external `par2` verify/repair if files are missing or corrupted, for every par2 set in neither `deferredPar2Sets` nor `unverifiedPar2Sets`. | Skipped if `PP < 1`, `quickCheck == Clean`, or `quickCheck == Unidentified`. Runs for every other outcome, `NotRun` included, whatever DirectUnpack extracted (#953). | Sets `ParError` and `Par2Renames`. |
+| **`quickcheck`** | Relocates flat files into expected subdirs; verifies file CRC32s against par2 headers without executing `par2`; defers each par2 set that protects what an archive extracts to until after unpack; records each set that reads as nothing while no recovery volume is held; records each set that protects only archives nobody posted. | Skipped if disabled or `PP < 1`. | Sets `quickCheck` to one of `NotRun` / `Clean` / `Damaged` / `Inconclusive` / `Unidentified`, `deferredPar2Sets`, `unverifiedPar2Sets` and `absentPar2Sets`. |
+| **`repair`** | Executes native Go `go_par2` engine or external `par2` verify/repair if files are missing or corrupted, for every par2 set in none of `deferredPar2Sets`, `unverifiedPar2Sets` and `absentPar2Sets`. | Skipped if `PP < 1`, `quickCheck == Clean`, or `quickCheck == Unidentified`. Runs for every other outcome, `NotRun` included, whatever DirectUnpack extracted (#953). | Sets `ParError` and `Par2Renames`. |
 | **`rar_volume_recovery`** | Renames obfuscated volume files (e.g. `abc.001` → `abc.part001.rar`) using RAR5 header volume sequencing if standard filename parsing found no RAR sets. | Skipped if disabled, standard RAR sets already detected, or volume indexing is ambiguous. | Renames volume files in `DownloadDir`. |
 | **`unpack`** | Decompresses archives (`RAR`, `7z`, `TAR`, `split join`) up to `maxUnpackDepth = 3` recursive passes using native pure-Go engines (`go_rar`, `go_7z`, `go_tar`, `filejoin`) with optional external CLI fallbacks (`unrar`, `7z`). Respects `DirectUnpackSets` to skip already-extracted archives. When archive cleanup is enabled (`enable_rar_cleanup`) and the job's `PP` is 3 (`+Delete`), records extracted archive parts in `Job.pendingDeletions` for deletion at `finalize` (#768, #1015); at `PP = 2` the archives stay beside the extracted files. An archive whose type is disabled (`enable_unrar`, `enable_7zip`, `enable_filejoin` or `enable_tar` off) is skipped, not extracted: `extractArchive` asks `archiveTypes.allows`, reports the archive as not attempted, and unpack neither records its parts for deletion nor counts it as an extraction, so `finalize` delivers it as it is (#943, #947). | Skipped if `PP < 2` OR `ParError == true` (skips extraction unconditionally on repair failure), or when all four `enable_*` archive toggles are off (the stage is disabled). | Sets `UnpackError`; appends extracted archive parts to `pendingDeletions`. |
 | **`extracted_repair`** | Runs `repair`'s per-set verify/repair, with `repair`'s configuration, on the sets in `deferredPar2Sets`, against the files unpack extracted. | Does nothing when `deferredPar2Sets` is empty; skipped if `ParError` or `UnpackError` is set. | Sets `ParError` when a deferred set cannot be verified or repaired, or is gone; otherwise sets `deferredPar2Verified`. |
@@ -563,7 +563,48 @@ Both par2 engines are handed one candidate list, which `RepairStage.repairSets` 
    runs such a set and fails on it. One unreadable index thus costs the job
    the verification of that set's files, not the job (Standing Design
    Rule 3).
-   A DirectUnpack success does not bypass it. It shows only that the RAR sets
+
+   A par2 set made over an archive that was never posted is a third kind of
+   set `repair` skips. A poster who par2'd a RAR and then uploaded what it
+   holds as loose files, with a par2 set of their own, leaves a set whose
+   every entry matches no file in the directory and cannot be rebuilt without
+   recovery blocks nobody posted. With none on disk a repair of it can only
+   fail the job on a file it never had; the judgement does not check that none
+   are, so a set with enough blocks held would be skipped rather than rebuilt
+   into an archive nobody needs.
+   quickcheck records such a set (`absentArchiveSets` in
+   `stage_quickcheck.go`, `Job.absentPar2Sets`), leaves it out of the verdict
+   as it does a deferred one, and `repair` skips it by that record. "Matches
+   no file" is read from `par2.Identification` (`Files` against
+   `Unaccounted`), so a file on disk that the manifest does not list, one
+   DirectUnpack extracted, counts as a file. A set qualifies only when every
+   one of its entries matched no file and is named as an archive
+   (`unpack.Classify`; a plain name missing is a file the release lost, and an
+   undescribed entry's placeholder names no archive); none of them has the
+   first-16 KB hash and length of an entry that did match (a second set over a
+   RAR another set already claimed leaves its own entry unmatched while the
+   file is on disk); no data file in the directory went unclaimed by any
+   entry (`par2.Identification.Unclaimed`: an obfuscated archive damaged
+   inside its first 16 KB matches no entry, and is exactly what such a set
+   repairs, Layout A; only top-level files are listed, as identification reads
+   one directory level, and a job with DirectUnpack output or retry leftovers
+   there is not judged); and the entries the other sets matched, of which
+   there must be some so that a set still checks what was delivered, cover at
+   least 95% of the combined size of the distinct archives the absent sets
+   protect (`absentCoverage`), so that a sample's own set does not stand for a
+   release whose payload was never in the NZB. A file matched by name at the
+   wrong length credits no bytes. The ratio is a heuristic: the post that
+   prompted it delivered 462,169,063 loose bytes against a 462,173,128-byte
+   archive. The sizes come from par2 packets, so the sums saturate and the
+   comparison is made at 128 bits. quickcheck makes the judgement only for a
+   job whose content lost no article (`Job.ContentFailedBytes`): the archive
+   may be the file that failed to download. A par2 file that lost one is not
+   content, and the download path fetches recovery volumes for such a post, so
+   a routine lost volume article does not undo it. The record is quickcheck's
+   alone, so with quickcheck disabled `repair` runs such a set and fails on
+   it. The download path's decision to fetch recovery volumes (`par2Verdict`)
+   does not read the record; it still fetches them for such a post.
+A DirectUnpack success does not bypass `repair`. It shows only that the RAR sets
    DirectUnpack extracted are intact, and says nothing of a loose file beside
    them — a payload `.mkv`, a sample, a `.zip` — or of an archive set
    `unpack.Scan` cannot see by name. Until #953 a `NotRun` job whose archives

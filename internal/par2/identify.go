@@ -73,6 +73,11 @@ type Identified struct {
 	lengthDiffers bool
 }
 
+// LengthDiffers reports whether the file was matched by name although its
+// on-disk length is not the one the par2 entry records, so the entry's
+// FileSize says nothing of what is on disk.
+func (i Identified) LengthDiffers() bool { return i.lengthDiffers }
+
 // NeedsRename reports whether acting on this identification would move the
 // file. It is false for the ordinary case of a correctly-named flat file,
 // where par2's path and the on-disk name are already the same string.
@@ -98,6 +103,14 @@ type Identification struct {
 	// Ignored is the delivered files that were not considered, because par2
 	// does not protect its own sidecars. See ignoredExtensions.
 	Ignored []string
+	// Unclaimed is the top-level delivered files, other than the sidecars in
+	// Ignored, that no par2 entry claimed: a file the sets do not describe, or
+	// one they do describe that every identification pass failed to match.
+	// Subdirectories are not scanned (scanFlatFiles). Empty when no set
+	// described a file: the scan is skipped then, so a directory holding files
+	// reports none. Among top-level files it is the evidence that an
+	// Unaccounted entry has no delivered file that could be it.
+	Unclaimed []string
 	// Unreadable is the name of each par2 set on disk that contributed no
 	// entry to Files or Unaccounted: what it protects is unknown, so nothing
 	// here shows those files intact.
@@ -494,6 +507,11 @@ func IdentifyWithOptions(dir string, sets []Set, log *slog.Logger, opts ParseOpt
 			"file", name, "par2path", manifest[ei].FileName)
 	}
 
+	for _, name := range candidates {
+		if !claimedFile[name] {
+			id.Unclaimed = append(id.Unclaimed, name)
+		}
+	}
 	for ei, fd := range manifest {
 		if !claimedEntry[ei] {
 			id.Unaccounted = append(id.Unaccounted, fd)

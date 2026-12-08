@@ -263,6 +263,16 @@ type Job struct {
 	// `git grep -n '[.]unverifiedPar2Sets =' -- '*.go' ':!*_test.go'` finds 1 line.
 	unverifiedPar2Sets []string
 
+	// absentPar2Sets names the par2 sets (par2.Set.Name) that quickcheck
+	// judged to protect only archives nobody posted (absentArchiveSets).
+	// quickcheck leaves them out of its verdict and repair skips them: there
+	// is no data to repair, and a repair attempted fails the job on the
+	// shortfall of a file it never had. Like unverifiedPar2Sets the judgement
+	// is quickcheck's alone, so with quickcheck disabled the list is empty and
+	// repair runs such a set. QuickCheckStage.recordVerdict is its only writer:
+	// `git grep -n '[.]absentPar2Sets =' -- '*.go' ':!*_test.go'` finds 1 line.
+	absentPar2Sets []string
+
 	// deferredPar2Verified reports that extracted_repair verified, or
 	// repaired, every set in deferredPar2Sets against the extracted files.
 	// par2_cleanup keeps the par2 files of a job with deferred sets until
@@ -476,6 +486,12 @@ func (j *Job) par2VolumesHeld() bool {
 // one nothing can make readable (unverifiedPar2Sets).
 func (j *Job) par2Unverified(set string) bool {
 	return slices.Contains(j.unverifiedPar2Sets, set)
+}
+
+// par2Absent reports whether quickcheck recorded the named par2 set as one
+// that protects only archives nobody posted (absentPar2Sets).
+func (j *Job) par2Absent(set string) bool {
+	return slices.Contains(j.absentPar2Sets, set)
 }
 
 // par2Deferred reports whether quickcheck deferred the named par2 set until

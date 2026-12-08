@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -335,5 +336,44 @@ func TestIdentification_NothingIdentified(t *testing.T) {
 		if got := tc.id.NothingIdentified(); got != tc.want {
 			t.Errorf("%s: NothingIdentified() = %v, want %v", tc.name, got, tc.want)
 		}
+	}
+}
+
+// Unclaimed is the delivered data files no entry claimed. It is what tells a
+// caller that an Unaccounted entry has no delivered file that could be it, so
+// it must hold a file the sets do not describe, and must not hold a file that
+// was identified, a sidecar, or a par2 file.
+func TestIdentify_UnclaimedIsTheDeliveredFilesNoEntryClaimed(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+
+	a, lost := payload(5, 40*1024), payload(6, 40*1024)
+	sets := par2SetFor(t, dir, map[string][]byte{"movie.mkv": a, "Missing.rar": lost})
+	writeFile(t, dir, "movie.mkv", a)
+	writeFile(t, dir, "stray.bin", payload(9, 40*1024))
+	writeFile(t, dir, "movie.nfo", []byte("an sfv/nfo sidecar is never a candidate"))
+
+	id := identifyIn(t, dir, sets)
+
+	if want := []string{"stray.bin"}; !slices.Equal(id.Unclaimed, want) {
+		t.Errorf("Unclaimed = %v, want %v (movie.mkv was identified, movie.nfo is a sidecar, set.par2 is par2's own)",
+			id.Unclaimed, want)
+	}
+	if len(id.Unaccounted) != 1 || id.Unaccounted[0].FileName != "Missing.rar" {
+		t.Errorf("Unaccounted = %v, want Missing.rar", id.Unaccounted)
+	}
+}
+
+// An obfuscated file identified by content is claimed, whatever it is called.
+func TestIdentify_ContentMatchedFileIsNotUnclaimed(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+
+	a := payload(7, 40*1024)
+	sets := par2SetFor(t, dir, map[string][]byte{"movie.mkv": a})
+	writeFile(t, dir, "7xq6N6P340dCh9Lnih5hY3jsArfSN1", a)
+
+	if id := identifyIn(t, dir, sets); len(id.Unclaimed) != 0 {
+		t.Errorf("Unclaimed = %v for a file identified by Hash16k, want none", id.Unclaimed)
 	}
 }

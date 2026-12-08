@@ -91,8 +91,9 @@ func NewRepairStage() *RepairStage { return &RepairStage{} }
 func (*RepairStage) Name() string { return "repair" }
 
 // Run finds par2 sets in job.DownloadDir and repairs each one quickcheck
-// neither deferred until after unpack (Job.deferredPar2Sets) nor recorded as
-// one nothing can make readable (Job.unverifiedPar2Sets). No-op when the job
+// neither deferred until after unpack (Job.deferredPar2Sets), nor recorded as
+// one nothing can make readable (Job.unverifiedPar2Sets), nor judged to
+// protect only archives nobody posted (Job.absentPar2Sets). No-op when the job
 // has no par2 files.
 func (s *RepairStage) Run(ctx context.Context, job *Job) error {
 	log := s.Log
@@ -142,7 +143,8 @@ func (s *RepairStage) Run(ctx context.Context, job *Job) error {
 
 // repairSets runs par2 verify+repair on the par2 sets in job.DownloadDir whose
 // deferral (Job.par2Deferred) equals deferred, less the ones quickcheck
-// recorded unverified (Job.par2Unverified), and returns how many it ran:
+// recorded unverified (Job.par2Unverified) or absent (Job.par2Absent), and
+// returns how many it ran:
 // repair passes false for the sets it may verify before unpack, and
 // extracted_repair passes true for the ones that waited for it. A failing set
 // sets job.ParError and does not stop the others; the first error is
@@ -184,6 +186,15 @@ func (s *RepairStage) repairSets(ctx context.Context, log *slog.Logger, job *Job
 		if job.par2Unverified(set.Name) {
 			logf(ctx, log, job, slog.LevelWarn,
 				"Skipped par2 set %q: it describes no file and no recovery volume remains to read in its place; the files it protects are not verified", set.Name)
+			continue
+		}
+		// A set that protects only archives nobody posted has nothing to
+		// repair: no delivered file could be what it protects (see
+		// absentArchiveSets), so with no blocks held a repair can only fail
+		// on the shortfall of a file this job never had.
+		if job.par2Absent(set.Name) {
+			logf(ctx, log, job, slog.LevelInfo,
+				"Skipped par2 set %q: it protects only archives this post does not contain", set.Name)
 			continue
 		}
 		sets = append(sets, set)
@@ -231,11 +242,12 @@ func (s *RepairStage) repairSets(ctx context.Context, log *slog.Logger, job *Job
 // No set's verdict is read from a record an earlier run wrote. That is the
 // property #533 restored, and it is narrower than "everything is always
 // verified": a set reaching here is verified without consulting stored state,
-// but five branches decide it never reaches here at all. Run returns early for
+// but six branches decide it never reaches here at all. Run returns early for
 // QuickCheckClean and for QuickCheckUnidentified (its switch's two arms that
 // return); repairSets passes over a set on the other side of
-// quickcheck's deferral from the one it was asked for, and over a set
-// quickcheck recorded as one nothing can make readable (par2Unverified); and
+// quickcheck's deferral from the one it was asked for, over a set
+// quickcheck recorded as one nothing can make readable (par2Unverified), and
+// over one it judged to protect only archives nobody posted (par2Absent); and
 // this function skips a set whose ParseFile is empty. Each of those is
 // computed from THIS run's state, which is what makes it a different thing
 // from trusting the last run's.
