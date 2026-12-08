@@ -1,6 +1,6 @@
 module github.com/hobeone/gonzbd
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/bodgit/sevenzip v1.6.5

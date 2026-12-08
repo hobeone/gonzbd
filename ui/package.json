@@ -18,9 +18,9 @@
 		"verify": "bun run check && bun run test && bun run build"
 	},
 	"devDependencies": {
-		"@lucide/svelte": "^1.87.0",
+		"@lucide/svelte": "^1.89.0",
 		"@sveltejs/adapter-static": "^4.0.1",
-		"@sveltejs/kit": "^3.4.1",
+		"@sveltejs/kit": "^3.5.2",
 		"@sveltejs/vite-plugin-svelte": "^7.3.3",
 		"@tailwindcss/vite": "^4.3.5",
 		"@testing-library/jest-dom": "^8.0.0",
@@ -29,14 +29,14 @@
 		"@vitest/ui": "^5.1.2",
 		"clsx": "^2.1.1",
 		"happy-dom": "^21.0.4",
-		"knip": "^6.51.0",
-		"svelte": "^5.60.1",
+		"knip": "^6.53.0",
+		"svelte": "^5.60.2",
 		"svelte-check": "^4.7.9",
 		"tailwind-merge": "^3.7.3",
 		"tailwind-variants": "^4.1.0",
 		"tailwindcss": "^4.3.5",
 		"typescript": "~6.0.3",
-		"vite": "^8.4.1",
+		"vite": "^8.4.2",
 		"vitest": "^5.1.2"
 	},
 	"imports": {
