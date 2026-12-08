@@ -98,6 +98,13 @@ type Identification struct {
 	// Ignored is the delivered files that were not considered, because par2
 	// does not protect its own sidecars. See ignoredExtensions.
 	Ignored []string
+	// Unclaimed is the top-level delivered files, other than the sidecars in
+	// Ignored, that no par2 entry claimed: a file the sets do not describe, or
+	// one they do describe that every identification pass failed to match.
+	// Subdirectories are not scanned (scanFlatFiles). Empty when no set
+	// contributed an entry. Among top-level files it is the evidence that an
+	// Unaccounted entry has no delivered file that could be it.
+	Unclaimed []string
 	// Unreadable is the name of each par2 set on disk that contributed no
 	// entry to Files or Unaccounted: what it protects is unknown, so nothing
 	// here shows those files intact.
@@ -494,6 +501,11 @@ func IdentifyWithOptions(dir string, sets []Set, log *slog.Logger, opts ParseOpt
 			"file", name, "par2path", manifest[ei].FileName)
 	}
 
+	for _, name := range candidates {
+		if !claimedFile[name] {
+			id.Unclaimed = append(id.Unclaimed, name)
+		}
+	}
 	for ei, fd := range manifest {
 		if !claimedEntry[ei] {
 			id.Unaccounted = append(id.Unaccounted, fd)

@@ -195,7 +195,19 @@ func (q *QuickCheckStage) recordVerdict(ctx context.Context, log *slog.Logger, j
 	// happened.
 	deferred := q.deferredSets(ctx, log, job, a)
 	job.deferredPar2Sets = deferred
-	skip := make(map[string]bool, len(deferred))
+	// A job that lost an article has no evidence that an archive was never
+	// posted: it may be the file that failed to download.
+	var absent []string
+	if job.Job.FailedBytes() == 0 {
+		absent = absentArchiveSets(a)
+	}
+	job.absentPar2Sets = absent
+	skip := make(map[string]bool, len(deferred)+len(absent))
+	for _, name := range absent {
+		skip[name] = true
+		logf(ctx, log, job, slog.LevelInfo,
+			"[quickcheck] par2 set %q protects only archives this post does not contain — it is not repaired", name)
+	}
 	for _, name := range deferred {
 		skip[name] = true
 		logf(ctx, log, job, slog.LevelInfo,
@@ -377,6 +389,111 @@ func (q *QuickCheckStage) deferredSets(ctx context.Context, log *slog.Logger, jo
 	}
 	return deferred
 }
+
+// absentArchiveSets returns, sorted, the par2 sets that protect only archives
+// nobody posted: a poster who par2'd a RAR and then uploaded what it holds as
+// loose files, with a par2 set of their own, leaves one set whose every entry
+// matches nothing delivered and cannot be rebuilt without recovery blocks that
+// were never posted. With no recovery blocks for it on disk, repairing it can
+// only fail the job on a file it never had; the judgement does not check that
+// none are held.
+//
+// A set qualifies when all of:
+//  1. none of its entries was delivered, and every one is named as an archive
+//     (unpack.Classify). par2 names are the poster's real names, so a plain
+//     name missing is a file the release lost. An undescribed entry carries a
+//     placeholder name (`git grep -n 'undescribed par2 file' -- internal/par2`
+//     finds it in fsops.go), which names no archive, so it disqualifies the set.
+//  2. none of its undelivered entries has the first-16 KB hash and length of an
+//     entry that was delivered. A second set over a RAR already claimed by
+//     another set leaves its own entry unmatched (a file is claimed by one
+//     entry), though the file is there and the set may hold the only blocks.
+//  3. no delivered data file went unclaimed (Identification.Unclaimed). An
+//     obfuscated archive damaged inside its first 16 KB matches no entry, and
+//     it is exactly what such a set repairs (Layout A), so any such file could
+//     be that archive.
+//  4. some other set claims a delivered file, and the delivered entries of the
+//     other sets cover at least absentCoverage of the archive's size. Without
+//     the first nothing checks what was delivered; without the second, a
+//     sample's own set would stand for a release whose payload was never in
+//     the NZB. What the archive held is what was posted loose, so the loose
+//     files are about its size when it is stored, and more when it compresses.
+//
+// Condition 4's ratio is a heuristic. The post that prompted it posted
+// 462,169,063 loose bytes against a 462,173,128-byte archive, which is 99.999%.
+//
+// It reads only the assessment. The caller adds the one thing the assessment
+// cannot say, that no article failed (Job.FailedBytes).
+func absentArchiveSets(a par2.Assessment) []string {
+	if len(a.ID.Unclaimed) > 0 {
+		return nil
+	}
+	type entryKey struct {
+		set, name string
+		hash16k   [16]byte
+		size      uint64
+	}
+	keyOf := func(fd par2.FileDesc) entryKey {
+		return entryKey{fd.Set, fd.FileName, fd.Hash16k, fd.FileSize}
+	}
+	type content struct {
+		hash16k [16]byte
+		size    uint64
+	}
+
+	undelivered := make(map[string][]par2.FileDesc)
+	notDelivered := make(map[entryKey]bool)
+	unmatched := a.Undelivered()
+	for _, fd := range unmatched {
+		undelivered[fd.Set] = append(undelivered[fd.Set], fd)
+		notDelivered[keyOf(fd)] = true
+	}
+	entries := make(map[string]int)
+	for _, fd := range a.ID.Unaccounted {
+		entries[fd.Set]++
+	}
+	deliveredBytes := make(map[string]uint64)
+	deliveredContent := make(map[content]bool)
+	for _, f := range a.ID.Files {
+		entries[f.Desc.Set]++
+		if !notDelivered[keyOf(f.Desc)] {
+			deliveredBytes[f.Desc.Set] += f.Desc.FileSize
+			deliveredContent[content{f.Desc.Hash16k, f.Desc.FileSize}] = true
+		}
+	}
+
+	var absent []string
+	var absentSize, claimedBytes uint64
+	for _, set := range slices.Sorted(maps.Keys(entries)) {
+		fds := undelivered[set]
+		if len(fds) < entries[set] {
+			// Part of the set was delivered, so it protects delivered files.
+			claimedBytes += deliveredBytes[set]
+			continue
+		}
+		disqualifies := func(fd par2.FileDesc) bool {
+			kind := unpack.Classify(unpack.MemberBaseName(fd.FileName))
+			return kind == unpack.UnknownArchive || deliveredContent[content{fd.Hash16k, fd.FileSize}]
+		}
+		if !slices.ContainsFunc(fds, disqualifies) {
+			absent = append(absent, set)
+			var size uint64
+			for _, fd := range fds {
+				size += fd.FileSize
+			}
+			absentSize = max(absentSize, size)
+		}
+	}
+	if len(absent) == 0 || claimedBytes == 0 || claimedBytes*100 < absentSize*absentCoverage {
+		return nil
+	}
+	return absent
+}
+
+// absentCoverage is the percentage of an absent archive's size that the
+// delivered entries of the other par2 sets must reach (absentArchiveSets,
+// condition 4).
+const absentCoverage = 95
 
 // setsWithEntries returns the par2 sets that contributed any entry to id,
 // identified or not. A set whose index could not be read contributes none.
