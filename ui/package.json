@@ -29,7 +29,7 @@
 		"@vitest/ui": "^5.1.2",
 		"clsx": "^2.1.1",
 		"happy-dom": "^21.0.4",
-		"knip": "^6.53.0",
+		"knip": "^6.55.0",
 		"svelte": "^5.60.2",
 		"svelte-check": "^4.7.9",
 		"tailwind-merge": "^3.7.3",
