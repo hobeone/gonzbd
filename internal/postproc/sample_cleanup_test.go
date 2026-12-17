@@ -112,6 +112,27 @@ func TestSampleCleanup_DeletesMatchingFiles(t *testing.T) {
 	}
 }
 
+func TestSampleCleanup_RemovesEmptiedDirs(t *testing.T) {
+	t.Parallel()
+	job := makeTestJob(t, "sample-dir")
+
+	touchFile(t, filepath.Join(job.DownloadDir, "release.mkv"))
+	touchFile(t, filepath.Join(job.DownloadDir, "Sample", "release-sample.mkv"))
+	touchFile(t, filepath.Join(job.DownloadDir, "Extras", "extra-sample.mkv"))
+	touchFile(t, filepath.Join(job.DownloadDir, "Extras", "interview.mkv"))
+
+	if err := NewSampleCleanupStage().Run(context.Background(), job); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+
+	if _, err := os.Stat(filepath.Join(job.DownloadDir, "Sample")); !os.IsNotExist(err) {
+		t.Errorf("Sample/ should be removed once emptied, stat err = %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(job.DownloadDir, "Extras", "interview.mkv")); err != nil {
+		t.Errorf("non-empty Extras/ should survive: %v", err)
+	}
+}
+
 // TestSampleCleanup_FalsePositiveGuard mirrors SABnzbd's behaviour:
 // when every file in the workdir matches the sample pattern, refuse to
 // delete anything (the whole release was probably distributed as a
