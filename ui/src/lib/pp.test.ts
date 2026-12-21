@@ -14,7 +14,8 @@ describe('pp level helpers', () => {
 	it('accepts only 0-3', () => {
 		for (const ok of [0, 1, 2, 3]) expect(isPPLevel(ok)).toBe(true);
 		// 4-7 are bitmask encodings the backend rejects.
-		for (const bad of [-1, 4, 5, 6, 7, 1.5, '1', null, undefined]) expect(isPPLevel(bad)).toBe(false);
+		for (const bad of [-1, 4, 5, 6, 7, 1.5, '1', null, undefined])
+			expect(isPPLevel(bad)).toBe(false);
 	});
 
 	it('parses the string and number wire forms', () => {

@@ -11,12 +11,7 @@
  * carries par2 that was not recognized as recovery volumes, so its capacity is
  * unmeasured rather than absent. Neither is grounds for a red verdict.
  */
-export type RepairState =
-	| 'intact'
-	| 'repairable'
-	| 'unknown'
-	| 'no_capacity'
-	| 'beyond_capacity';
+export type RepairState = 'intact' | 'repairable' | 'unknown' | 'no_capacity' | 'beyond_capacity';
 
 export interface QueueSlot {
 	index: number;

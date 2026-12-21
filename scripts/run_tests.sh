@@ -50,12 +50,12 @@ echo -e "\n[0/7] Checking and Building UI..."
     echo "Installing locked UI dependencies..."
     bun install --frozen-lockfile
     bun prune
-    echo "Running UI Type-Check..."
+    echo "Running UI Checks (types, unused, lint, format)..."
     bun run check
     echo "Building UI..."
     bun run build
 )
-echo -e "${GREEN}✓ UI Build & Type-Check Passed${NC}"
+echo -e "${GREEN}✓ UI Checks & Build Passed${NC}"
 
 # 1. Static Analysis & Linters
 echo -e "\n[1/7] Running Static Analysis & Linters..."

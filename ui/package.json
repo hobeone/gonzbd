@@ -3,6 +3,9 @@
 	"private": true,
 	"version": "0.0.1",
 	"type": "module",
+	"engines": {
+		"bun": ">=1.5.0"
+	},
 	"scripts": {
 		"dev": "vite dev",
 		"build": "vite build",
@@ -10,7 +13,10 @@
 		"prepare": "svelte-kit sync || echo ''",
 		"typecheck": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
 		"check:unused": "knip",
-		"check": "bun run typecheck && bun run check:unused",
+		"lint:ts": "bun lint --max-warnings=182",
+		"format": "bun fmt",
+		"format:check": "bun fmt --check",
+		"check": "bun run typecheck && bun run check:unused && bun run lint:ts && bun run format:check",
 		"check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
 		"test": "vitest run",
 		"test:coverage": "vitest run --coverage",

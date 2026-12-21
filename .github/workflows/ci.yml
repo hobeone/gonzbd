@@ -40,7 +40,7 @@ jobs:
         working-directory: ui
         run: bun install --frozen-lockfile
 
-      - name: Type-check UI
+      - name: Check UI (types, unused, lint, format)
         working-directory: ui
         run: bun run check
 

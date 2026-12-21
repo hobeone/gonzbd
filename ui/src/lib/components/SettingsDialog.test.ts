@@ -3,13 +3,13 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import SettingsDialog from './SettingsDialog.svelte';
 
 // Mock all config section components to avoid deep render trees.
-vi.mock('./config/GeneralSection.svelte', () => ({ default: function() {} }));
-vi.mock('./config/DownloadsSection.svelte', () => ({ default: function() {} }));
-vi.mock('./config/PostProcSection.svelte', () => ({ default: function() {} }));
-vi.mock('./config/ServersSection.svelte', () => ({ default: function() {} }));
-vi.mock('./config/CategoriesSection.svelte', () => ({ default: function() {} }));
-vi.mock('./config/ServerEditDialog.svelte', () => ({ default: function() {} }));
-vi.mock('./config/CategoryEditDialog.svelte', () => ({ default: function() {} }));
+vi.mock('./config/GeneralSection.svelte', () => ({ default: function () {} }));
+vi.mock('./config/DownloadsSection.svelte', () => ({ default: function () {} }));
+vi.mock('./config/PostProcSection.svelte', () => ({ default: function () {} }));
+vi.mock('./config/ServersSection.svelte', () => ({ default: function () {} }));
+vi.mock('./config/CategoriesSection.svelte', () => ({ default: function () {} }));
+vi.mock('./config/ServerEditDialog.svelte', () => ({ default: function () {} }));
+vi.mock('./config/CategoryEditDialog.svelte', () => ({ default: function () {} }));
 
 vi.mock('#lib/api.js', () => ({
 	setConfig: vi.fn().mockResolvedValue({ status: true }),

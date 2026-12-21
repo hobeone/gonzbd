@@ -70,16 +70,19 @@ class ConnectionStore {
 					if (!this.#connected && !this.#authExpired) {
 						this.retryNow();
 					} else if (this.#connected) {
-						this.#checkSession();
+						void this.#checkSession();
 					}
 				}
 			});
 
-			setInterval(() => {
-				if (document.visibilityState === 'visible' && this.#connected) {
-					this.#checkSession();
-				}
-			}, 5 * 60 * 1000);
+			setInterval(
+				() => {
+					if (document.visibilityState === 'visible' && this.#connected) {
+						void this.#checkSession();
+					}
+				},
+				5 * 60 * 1000
+			);
 		}
 	}
 
@@ -183,7 +186,7 @@ class ConnectionStore {
 	 */
 	retryNow(): void {
 		this.#clearTimer();
-		this.#probe();
+		void this.#probe();
 	}
 
 	/**
@@ -221,7 +224,7 @@ class ConnectionStore {
 		this.#nextRetryAt = Date.now() + delay;
 		this.#retryTimer = setTimeout(() => {
 			this.#retryTimer = null;
-			this.#probe();
+			void this.#probe();
 		}, delay);
 	}
 

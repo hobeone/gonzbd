@@ -11,12 +11,10 @@
 		const parts: string[] = [];
 
 		if (def.mod === 'ctrl') {
-			const isMac =
-				typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.userAgent);
+			const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.userAgent);
 			parts.push(isMac ? '⌘' : 'Ctrl');
 		} else if (def.mod === 'alt') {
-			const isMac =
-				typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.userAgent);
+			const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.userAgent);
 			parts.push(isMac ? '⌥' : 'Alt');
 		} else if (def.mod === 'shift') {
 			parts.push('Shift');
@@ -58,9 +56,7 @@
 								{formatKey(shortcut)}
 							</kbd>
 						</td>
-						<td
-							class="py-1.5 text-sm text-muted-foreground"
-						>
+						<td class="py-1.5 text-sm text-muted-foreground">
 							{shortcut.description}
 						</td>
 					</tr>
@@ -73,12 +69,10 @@
 		class="border-t border-border/60 px-6 py-4 text-center text-xs text-muted-foreground font-medium"
 	>
 		Press <kbd
-			class="rounded-md border border-border bg-muted/60 px-1.5 py-0.5 font-mono text-[10px]"
-			>?</kbd
+			class="rounded-md border border-border bg-muted/60 px-1.5 py-0.5 font-mono text-[10px]">?</kbd
 		>
 		or
-		<kbd
-			class="rounded-md border border-border bg-muted/60 px-1.5 py-0.5 font-mono text-[10px]"
+		<kbd class="rounded-md border border-border bg-muted/60 px-1.5 py-0.5 font-mono text-[10px]"
 			>Esc</kbd
 		> to close
 	</div>

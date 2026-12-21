@@ -1,7 +1,12 @@
 import { render, screen, fireEvent } from '@testing-library/svelte';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import WarningsBanner from './WarningsBanner.svelte';
-import { getWarnings, getWarningCount, getWarningsError, clearWarnings } from '#lib/stores/warnings.svelte.js';
+import {
+	getWarnings,
+	getWarningCount,
+	getWarningsError,
+	clearWarnings
+} from '#lib/stores/warnings.svelte.js';
 import { getQueueSlots } from '#lib/stores/queue.svelte.js';
 
 vi.mock('#lib/stores/warnings.svelte.js', () => ({

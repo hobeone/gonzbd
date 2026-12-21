@@ -9,12 +9,24 @@ class HistoryStore extends BasePollStore {
 	#history = $state.raw<HistoryDetail | null>(null);
 	#showFailedOnly = $state(false);
 
-	get history() { return this.#history; }
-	get error() { return this.errorState; }
-	get page() { return this.currentPageState; }
-	get limit() { return this.pageLimitState; }
-	get failedOnly() { return this.#showFailedOnly; }
-	get searchText() { return this.searchTextState; }
+	get history() {
+		return this.#history;
+	}
+	get error() {
+		return this.errorState;
+	}
+	get page() {
+		return this.currentPageState;
+	}
+	get limit() {
+		return this.pageLimitState;
+	}
+	get failedOnly() {
+		return this.#showFailedOnly;
+	}
+	get searchText() {
+		return this.searchTextState;
+	}
 
 	async poll() {
 		try {
@@ -22,7 +34,11 @@ class HistoryStore extends BasePollStore {
 			if (this.#showFailedOnly) params.status = 'Failed';
 			if (this.searchTextState) params.search = this.searchTextState;
 
-			const res = await fetchHistory(this.currentPageState * this.pageLimitState, this.pageLimitState, params);
+			const res = await fetchHistory(
+				this.currentPageState * this.pageLimitState,
+				this.pageLimitState,
+				params
+			);
 			this.#history = res.history;
 			this.errorState = null;
 			reportSuccess();
@@ -35,14 +51,14 @@ class HistoryStore extends BasePollStore {
 
 	handleWSEvent(event: WSEvent) {
 		if (event.event === 'history_updated' || event.event === 'job_finalized') {
-			this.poll();
+			void this.poll();
 		}
 	}
 
 	setFailedOnly(failed: boolean) {
 		this.#showFailedOnly = failed;
 		this.currentPageState = 0;
-		this.poll();
+		void this.poll();
 	}
 
 	async deleteItem(nzoId: string, deleteFiles = false) {

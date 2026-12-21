@@ -20,7 +20,10 @@
 	function formatFailureReason(reason: string | undefined): string {
 		if (!reason) return 'Unknown error';
 		const lower = reason.toLowerCase();
-		if (lower.includes('failed/missing download articles') || lower.includes('incomplete download')) {
+		if (
+			lower.includes('failed/missing download articles') ||
+			lower.includes('incomplete download')
+		) {
 			return 'volume had failed or missing download blocks (needs par2 repair)';
 		}
 		if (lower === 'aborted' || lower.includes('aborted')) {
@@ -62,16 +65,26 @@
 		if (catsLoaded) return;
 		catsLoaded = true;
 		fetchCategories()
-			.then((cats) => { categories = cats; })
-			.catch((err) => { console.error('Failed to load categories:', err); catsLoaded = false; });
+			.then((cats) => {
+				categories = cats;
+			})
+			.catch((err) => {
+				console.error('Failed to load categories:', err);
+				catsLoaded = false;
+			});
 	}
 
 	function ensureScriptsLoaded() {
 		if (scriptsLoaded) return;
 		scriptsLoaded = true;
 		fetchScripts()
-			.then((s) => { scripts = s; })
-			.catch((err) => { console.error('Failed to load scripts:', err); scriptsLoaded = false; });
+			.then((s) => {
+				scripts = s;
+			})
+			.catch((err) => {
+				console.error('Failed to load scripts:', err);
+				scriptsLoaded = false;
+			});
 	}
 
 	async function changeScript(e: Event) {
@@ -158,7 +171,9 @@
 	);
 	let anomalyBadge = $derived.by(() => {
 		const seen = new Set<string>();
-		const unique = anomalyEntries.filter((e) => (seen.has(e.text) ? false : (seen.add(e.text), true)));
+		const unique = anomalyEntries.filter((e) =>
+			seen.has(e.text) ? false : (seen.add(e.text), true)
+		);
 		if (unique.length === 0) return null;
 		return {
 			text: unique.map((e) => e.text).join('; '),
@@ -332,12 +347,18 @@
 
 	function fileStateClasses(state: string): string {
 		switch (state) {
-			case 'done': return 'text-emerald-600 dark:text-emerald-400';
-			case 'failed': return 'text-red-600 dark:text-red-400';
-			case 'downloading': return 'text-blue-600 dark:text-blue-400';
-			case 'held': return 'text-slate-500 dark:text-slate-400';
-			case 'skipped': return 'text-slate-500 dark:text-slate-400 italic';
-			default: return 'text-gray-500 dark:text-gray-400';
+			case 'done':
+				return 'text-emerald-600 dark:text-emerald-400';
+			case 'failed':
+				return 'text-red-600 dark:text-red-400';
+			case 'downloading':
+				return 'text-blue-600 dark:text-blue-400';
+			case 'held':
+				return 'text-slate-500 dark:text-slate-400';
+			case 'skipped':
+				return 'text-slate-500 dark:text-slate-400 italic';
+			default:
+				return 'text-gray-500 dark:text-gray-400';
 		}
 	}
 
@@ -426,17 +447,25 @@
 	function healthLabel(): { text: string; color: string; hint?: string } {
 		// An unrecognized state is a backend the UI has not caught up with.
 		// Reporting that beats guessing a verdict for it.
-		return HEALTH_LABELS[slot.repair_state] ?? { text: 'Unknown', color: 'text-m3-on-surface-variant' };
+		return (
+			HEALTH_LABELS[slot.repair_state] ?? { text: 'Unknown', color: 'text-m3-on-surface-variant' }
+		);
 	}
 </script>
 
 <tr
 	class="border-b border-m3-outline/10 hover:bg-m3-surface-variant/25 text-m3-on-surface cursor-pointer transition-colors"
-	onclick={() => { expanded = !expanded; }}
+	onclick={() => {
+		expanded = !expanded;
+	}}
 >
 	<td class="px-5 py-3.5 max-w-[200px] sm:max-w-xs md:max-w-sm lg:max-w-md xl:max-w-lg">
 		<div class="flex items-center gap-2">
-			<ChevronRight class="size-4 text-muted-foreground transition-transform duration-200 {expanded ? 'rotate-90' : ''} select-none" />
+			<ChevronRight
+				class="size-4 text-muted-foreground transition-transform duration-200 {expanded
+					? 'rotate-90'
+					: ''} select-none"
+			/>
 			<div class="min-w-0 flex-1">
 				{#if renaming}
 					<div
@@ -448,7 +477,10 @@
 						<input
 							type="text"
 							bind:value={renameValue}
-							onkeydown={(e: KeyboardEvent) => { if (e.key === 'Enter') commitRename(); else if (e.key === 'Escape') cancelRename(); }}
+							onkeydown={(e: KeyboardEvent) => {
+								if (e.key === 'Enter') commitRename();
+								else if (e.key === 'Escape') cancelRename();
+							}}
 							onblur={commitRename}
 							class="w-full rounded-lg border border-primary bg-card px-2 py-1 text-sm font-semibold text-foreground focus:outline-none outline-none shadow-sm"
 							autofocus
@@ -456,11 +488,17 @@
 					</div>
 				{:else}
 					<div class="flex items-center gap-1.5">
-						<div class="font-semibold truncate text-sm text-foreground" title={slot.name || slot.filename}>
+						<div
+							class="font-semibold truncate text-sm text-foreground"
+							title={slot.name || slot.filename}
+						>
 							{slot.name || slot.filename}
 						</div>
 						<button
-							onclick={(e: MouseEvent) => { e.stopPropagation(); startRename(); }}
+							onclick={(e: MouseEvent) => {
+								e.stopPropagation();
+								startRename();
+							}}
 							class="shrink-0 text-muted-foreground/60 hover:text-primary transition-colors flex items-center"
 							title="Rename"
 						>
@@ -498,12 +536,19 @@
 				</div>
 			{/if}
 			{#if hasFailed}
-				<span class="shrink-0 text-xs font-bold font-mono text-destructive" title="Failed download bytes">
+				<span
+					class="shrink-0 text-xs font-bold font-mono text-destructive"
+					title="Failed download bytes"
+				>
 					✗ {formatBytes(slot.failed_bytes)}
 				</span>
 			{/if}
 			{#if slot.par2_held}
-				<Badge variant="outline" class="shrink-0 text-[10px] text-muted-foreground border-border/60" title="Par2 recovery volumes are downloaded only if repair is needed">
+				<Badge
+					variant="outline"
+					class="shrink-0 text-[10px] text-muted-foreground border-border/60"
+					title="Par2 recovery volumes are downloaded only if repair is needed"
+				>
 					par2 on-demand
 				</Badge>
 			{/if}
@@ -537,7 +582,10 @@
 						: 'unverified bg-transparent ring-1 ring-inset ring-muted-foreground/60 [&>*]:bg-muted-foreground/30'
 				)}
 			/>
-			<span class="text-xs font-mono tabular-nums text-muted-foreground w-9 text-right font-semibold">{slot.percentage}%</span>
+			<span
+				class="text-xs font-mono tabular-nums text-muted-foreground w-9 text-right font-semibold"
+				>{slot.percentage}%</span
+			>
 			{#if progressHint}
 				<span class="sr-only">{progressHint}</span>
 			{/if}
@@ -546,18 +594,24 @@
 	<td
 		class="px-5 py-3.5 text-xs font-mono font-medium whitespace-nowrap tabular-nums"
 		title={durabilityTooltip}
-		data-testid="durability-tooltip"
-	>{slot.size}</td>
+		data-testid="durability-tooltip">{slot.size}</td
+	>
 	<td class="px-5 py-3.5 text-xs font-mono font-medium whitespace-nowrap tabular-nums">
 		{slot.sizeleft}
 		{#if etaText && isDownloading}
-			<span class="ml-1 text-xs text-muted-foreground font-semibold" title="Estimated time remaining">
+			<span
+				class="ml-1 text-xs text-muted-foreground font-semibold"
+				title="Estimated time remaining"
+			>
 				· {etaText}
 			</span>
 		{/if}
 	</td>
 	<td class="px-5 py-3.5">
-		<Badge variant={isPaused ? 'outline' : isPostProc ? 'secondary' : 'default'} class="text-[11px] font-semibold px-2 py-0.5 rounded-full">
+		<Badge
+			variant={isPaused ? 'outline' : isPostProc ? 'secondary' : 'default'}
+			class="text-[11px] font-semibold px-2 py-0.5 rounded-full"
+		>
 			{slot.status}
 		</Badge>
 	</td>
@@ -589,7 +643,10 @@
 			<Button
 				variant="ghost"
 				size="icon-xs"
-				onclick={(e: MouseEvent) => { e.stopPropagation(); togglePause(); }}
+				onclick={(e: MouseEvent) => {
+					e.stopPropagation();
+					togglePause();
+				}}
 				disabled={acting}
 				class="rounded-full text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
 				title={isPaused ? 'Resume' : 'Pause'}
@@ -604,7 +661,10 @@
 			<Button
 				variant="ghost"
 				size="icon-xs"
-				onclick={(e: MouseEvent) => { e.stopPropagation(); onremove(); }}
+				onclick={(e: MouseEvent) => {
+					e.stopPropagation();
+					onremove();
+				}}
 				disabled={acting}
 				class="rounded-full text-destructive hover:bg-destructive/10 transition-colors"
 				title="Delete"
@@ -622,17 +682,23 @@
 				<div>
 					<span class="text-m3-primary text-[10px] font-bold uppercase tracking-wider">Failed</span>
 					{#if slot.failed_bytes > 0}
-						<div class="font-bold text-red-600 dark:text-red-400 mt-0.5">{formatBytes(slot.failed_bytes)}</div>
+						<div class="font-bold text-red-600 dark:text-red-400 mt-0.5">
+							{formatBytes(slot.failed_bytes)}
+						</div>
 					{:else}
 						<div class="font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">None</div>
 					{/if}
 				</div>
 				<div>
-					<span class="text-m3-primary text-[10px] font-bold uppercase tracking-wider">Par2 Recovery</span>
+					<span class="text-m3-primary text-[10px] font-bold uppercase tracking-wider"
+						>Par2 Recovery</span
+					>
 					<div class="font-bold mt-0.5">
 						{#if slot.recovery_bytes > 0}
 							{formatBytes(slot.recovery_bytes)}
-							<span class="text-m3-on-surface-variant/70 text-xs font-semibold">({slot.recovery_files} file{slot.recovery_files !== 1 ? 's' : ''})</span>
+							<span class="text-m3-on-surface-variant/70 text-xs font-semibold"
+								>({slot.recovery_files} file{slot.recovery_files !== 1 ? 's' : ''})</span
+							>
 						{:else if slot.repair_state === 'unknown'}
 							<!-- A par2 file is present but none matched the volume-naming
 							     convention, so its capacity is unmeasured, not absent. -->
@@ -644,14 +710,22 @@
 				</div>
 				<div>
 					<span class="text-m3-primary text-[10px] font-bold uppercase tracking-wider">Health</span>
-					<div class={cn('font-bold mt-0.5', healthLabel().color)} title={healthLabel().hint}>{healthLabel().text}</div>
+					<div class={cn('font-bold mt-0.5', healthLabel().color)} title={healthLabel().hint}>
+						{healthLabel().text}
+					</div>
 				</div>
 				<div>
-					<span class="text-m3-primary text-[10px] font-bold uppercase tracking-wider">Downloaded</span>
-					<div class="font-bold mt-0.5">{formatBytes(slot.bytes - slot.remaining_bytes)} of {slot.size}</div>
+					<span class="text-m3-primary text-[10px] font-bold uppercase tracking-wider"
+						>Downloaded</span
+					>
+					<div class="font-bold mt-0.5">
+						{formatBytes(slot.bytes - slot.remaining_bytes)} of {slot.size}
+					</div>
 				</div>
 				<div>
-					<span class="text-m3-primary text-[10px] font-bold uppercase tracking-wider">Processing</span>
+					<span class="text-m3-primary text-[10px] font-bold uppercase tracking-wider"
+						>Processing</span
+					>
 					<!-- svelte-ignore a11y_no_static_element_interactions a11y_click_events_have_key_events -->
 					<div
 						class="mt-1"
@@ -664,13 +738,17 @@
 							title="Post-processing level: 0=Download, 1=+Repair, 2=+Unpack, 3=+Delete"
 						>
 							{#each PP_LEVELS as l (l.level)}
-								<option value={String(l.level)} selected={String(l.level) === slot.pp}>{l.label}</option>
+								<option value={String(l.level)} selected={String(l.level) === slot.pp}
+									>{l.label}</option
+								>
 							{/each}
 						</select>
 					</div>
 				</div>
 				<div>
-					<span class="text-m3-primary text-[10px] font-bold uppercase tracking-wider">Category</span>
+					<span class="text-m3-primary text-[10px] font-bold uppercase tracking-wider"
+						>Category</span
+					>
 					<!-- svelte-ignore a11y_no_static_element_interactions a11y_click_events_have_key_events -->
 					<div
 						class="mt-1"
@@ -687,7 +765,9 @@
 								<option selected>{slot.cat || '*'}</option>
 							{:else}
 								{#each categories as c (c)}
-									<option value={c} selected={c === slot.cat || (c === '*' && !slot.cat)}>{c}</option>
+									<option value={c} selected={c === slot.cat || (c === '*' && !slot.cat)}
+										>{c}</option
+									>
 								{/each}
 							{/if}
 						</select>
@@ -720,28 +800,42 @@
 				</div>
 				{#if isActive}
 					<div>
-						<span class="text-m3-primary text-[10px] font-bold uppercase tracking-wider">Articles Left</span>
+						<span class="text-m3-primary text-[10px] font-bold uppercase tracking-wider"
+							>Articles Left</span
+						>
 						<div class="font-bold font-mono mt-0.5">{slot.articles_remaining ?? 0}</div>
 					</div>
 					{#if etaText}
 						<div>
-							<span class="text-m3-primary text-[10px] font-bold uppercase tracking-wider">ETA</span>
+							<span class="text-m3-primary text-[10px] font-bold uppercase tracking-wider">ETA</span
+							>
 							<div class="font-bold font-mono mt-0.5">{etaText}</div>
 						</div>
 					{/if}
 					{#if slot.current_file}
 						<div class="col-span-2 md:col-span-4">
-							<span class="text-m3-primary text-[10px] font-bold uppercase tracking-wider">Current File</span>
-							<div class="font-medium font-mono text-xs truncate mt-0.5 text-m3-on-surface-variant" title={slot.current_file}>{slot.current_file}</div>
+							<span class="text-m3-primary text-[10px] font-bold uppercase tracking-wider"
+								>Current File</span
+							>
+							<div
+								class="font-medium font-mono text-xs truncate mt-0.5 text-m3-on-surface-variant"
+								title={slot.current_file}
+							>
+								{slot.current_file}
+							</div>
 						</div>
 					{/if}
 				{/if}
 				{#if slot.direct_unpack}
 					<div>
-						<span class="text-m3-primary text-[10px] font-bold uppercase tracking-wider">Direct Unpack</span>
+						<span class="text-m3-primary text-[10px] font-bold uppercase tracking-wider"
+							>Direct Unpack</span
+						>
 						<div class="font-bold mt-0.5">
 							{#if slot.direct_unpack.active}
-								<span class="text-amber-600 dark:text-amber-400">Extracting: {slot.direct_unpack.current_set}</span>
+								<span class="text-amber-600 dark:text-amber-400"
+									>Extracting: {slot.direct_unpack.current_set}</span
+								>
 								{#if slot.direct_unpack.completed_volumes !== undefined && slot.direct_unpack.total_volumes}
 									<span class="text-xs text-m3-on-surface-variant/70 font-mono ml-1">
 										({slot.direct_unpack.completed_volumes}/{slot.direct_unpack.total_volumes} vols)
@@ -750,10 +844,13 @@
 							{:else if slot.direct_unpack.success_sets?.length || slot.direct_unpack.failed_sets?.length}
 								{#if slot.direct_unpack.failed_sets?.length}
 									<span class="text-red-600 dark:text-red-400">
-										Unpack failed: {formatFailureReason(slot.direct_unpack.failed_reasons?.[slot.direct_unpack.failed_sets[0]])}
+										Unpack failed: {formatFailureReason(
+											slot.direct_unpack.failed_reasons?.[slot.direct_unpack.failed_sets[0]]
+										)}
 									</span>
 									<span class="text-xs text-m3-on-surface-variant/70 font-mono ml-1">
-										({slot.direct_unpack.success_sets?.length ?? 0} OK, {slot.direct_unpack.failed_sets.length} Failed)
+										({slot.direct_unpack.success_sets?.length ?? 0} OK, {slot.direct_unpack
+											.failed_sets.length} Failed)
 									</span>
 								{:else}
 									<span class="text-emerald-600 dark:text-emerald-400">
@@ -768,7 +865,9 @@
 				{/if}
 				{#if slot.direct_unpack?.active && slot.direct_unpack.completed_volumes !== undefined && slot.direct_unpack.total_volumes}
 					<div class="col-span-2 md:col-span-4">
-						<span class="text-m3-primary text-[10px] font-bold uppercase tracking-wider">Direct Unpack Progress</span>
+						<span class="text-m3-primary text-[10px] font-bold uppercase tracking-wider"
+							>Direct Unpack Progress</span
+						>
 						<div class="flex items-center gap-2 mt-1">
 							<Progress
 								value={slot.direct_unpack.completed_volumes}
@@ -776,7 +875,12 @@
 								class="h-1.5 flex-1 bg-m3-surface-variant/40"
 							/>
 							<span class="text-xs font-mono text-m3-on-surface-variant/80 w-12 text-right">
-								{slot.direct_unpack.total_volumes > 0 ? Math.round((slot.direct_unpack.completed_volumes / slot.direct_unpack.total_volumes) * 100) : 0}%
+								{slot.direct_unpack.total_volumes > 0
+									? Math.round(
+											(slot.direct_unpack.completed_volumes / slot.direct_unpack.total_volumes) *
+												100
+										)
+									: 0}%
 							</span>
 						</div>
 					</div>
@@ -786,9 +890,15 @@
 			<!-- Real-time postproc output log: visible while post-processing. -->
 			{#if outputLines.length > 0}
 				<div class="mt-4">
-					<div class="text-m3-primary text-[10px] font-bold uppercase tracking-wider mb-2 flex items-center">
+					<div
+						class="text-m3-primary text-[10px] font-bold uppercase tracking-wider mb-2 flex items-center"
+					>
 						Post-Processing Output
-						<Badge variant="secondary" class="ml-2 text-[10px] py-0 px-2 rounded-full animate-pulse bg-emerald-500/10 text-emerald-500 border border-emerald-500/20">Live</Badge>
+						<Badge
+							variant="secondary"
+							class="ml-2 text-[10px] py-0 px-2 rounded-full animate-pulse bg-emerald-500/10 text-emerald-500 border border-emerald-500/20"
+							>Live</Badge
+						>
 					</div>
 					<div
 						bind:this={outputLogEl}
@@ -823,21 +933,41 @@
 						Failed to load file list: {filesError}
 					</div>
 				{:else if files && files.length > 0}
-					<div class="overflow-x-auto rounded-2xl border border-m3-outline/25 bg-m3-surface/30 px-4 py-2">
+					<div
+						class="overflow-x-auto rounded-2xl border border-m3-outline/25 bg-m3-surface/30 px-4 py-2"
+					>
 						<table class="w-full text-xs">
 							<thead class="text-m3-primary border-b border-m3-outline/10">
 								<tr>
-									<th class="text-left py-2 pr-4 text-[10px] font-bold uppercase tracking-wider">File</th>
-									<th class="text-right py-2 pr-4 text-[10px] font-bold uppercase tracking-wider whitespace-nowrap">Size</th>
-									<th class="text-right py-2 pr-4 text-[10px] font-bold uppercase tracking-wider whitespace-nowrap">Done</th>
-									<th class="text-left py-2 pr-4 text-[10px] font-bold uppercase tracking-wider w-32">Progress</th>
-									<th class="text-left py-2 text-[10px] font-bold uppercase tracking-wider">State</th>
+									<th class="text-left py-2 pr-4 text-[10px] font-bold uppercase tracking-wider"
+										>File</th
+									>
+									<th
+										class="text-right py-2 pr-4 text-[10px] font-bold uppercase tracking-wider whitespace-nowrap"
+										>Size</th
+									>
+									<th
+										class="text-right py-2 pr-4 text-[10px] font-bold uppercase tracking-wider whitespace-nowrap"
+										>Done</th
+									>
+									<th
+										class="text-left py-2 pr-4 text-[10px] font-bold uppercase tracking-wider w-32"
+										>Progress</th
+									>
+									<th class="text-left py-2 text-[10px] font-bold uppercase tracking-wider"
+										>State</th
+									>
 								</tr>
 							</thead>
 							<tbody>
 								{#each files as f, i (i)}
-									<tr class="border-b border-m3-outline/5 last:border-0 hover:bg-m3-surface-variant/10">
-										<td class="py-1.5 pr-4 font-mono truncate max-w-xs text-m3-on-surface" title={f.name}>
+									<tr
+										class="border-b border-m3-outline/5 last:border-0 hover:bg-m3-surface-variant/10"
+									>
+										<td
+											class="py-1.5 pr-4 font-mono truncate max-w-xs text-m3-on-surface"
+											title={f.name}
+										>
 											{#if !f.verified}
 												<span
 													class="dot unverified mr-1.5 inline-block size-2 rounded-full border border-muted-foreground align-middle"
@@ -847,22 +977,42 @@
 												></span>
 											{/if}{f.name}
 										</td>
-										<td class="py-1.5 pr-4 text-right font-mono whitespace-nowrap text-m3-on-surface font-medium">{formatBytes(f.bytes)}</td>
-										<td class="py-1.5 pr-4 text-right font-mono whitespace-nowrap text-m3-on-surface font-medium">{formatBytes(f.bytes_downloaded)}</td>
+										<td
+											class="py-1.5 pr-4 text-right font-mono whitespace-nowrap text-m3-on-surface font-medium"
+											>{formatBytes(f.bytes)}</td
+										>
+										<td
+											class="py-1.5 pr-4 text-right font-mono whitespace-nowrap text-m3-on-surface font-medium"
+											>{formatBytes(f.bytes_downloaded)}</td
+										>
 										<td class="py-1.5 pr-4">
 											<div class="flex items-center gap-2">
-												<Progress value={filePct(f)} max={100} class="h-1.5 flex-1 bg-m3-surface-variant/40" />
-												<span class="font-mono text-m3-on-surface-variant/80 w-9 text-right font-semibold">{filePct(f)}%</span>
+												<Progress
+													value={filePct(f)}
+													max={100}
+													class="h-1.5 flex-1 bg-m3-surface-variant/40"
+												/>
+												<span
+													class="font-mono text-m3-on-surface-variant/80 w-9 text-right font-semibold"
+													>{filePct(f)}%</span
+												>
 											</div>
 										</td>
-										<td class={cn('py-1.5 capitalize font-semibold text-xs', fileStateClasses(f.state))}>{f.state}</td>
+										<td
+											class={cn(
+												'py-1.5 capitalize font-semibold text-xs',
+												fileStateClasses(f.state)
+											)}>{f.state}</td
+										>
 									</tr>
 								{/each}
 							</tbody>
 						</table>
 					</div>
 				{:else if files}
-					<div class="text-xs text-m3-on-surface-variant/70 font-semibold">No files in this job.</div>
+					<div class="text-xs text-m3-on-surface-variant/70 font-semibold">
+						No files in this job.
+					</div>
 				{/if}
 			</div>
 		</td>

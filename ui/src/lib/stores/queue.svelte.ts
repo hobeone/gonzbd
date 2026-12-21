@@ -15,12 +15,24 @@ class QueueStore extends BasePollStore {
 	#running: Promise<void> | null = null;
 	#pollDirty = false;
 
-	get queue() { return this.#queue; }
-	get error() { return this.errorState; }
-	get isPolling() { return this.pollingState; }
-	get currentPage() { return this.currentPageState; }
-	get pageLimit() { return this.pageLimitState; }
-	get searchText() { return this.searchTextState; }
+	get queue() {
+		return this.#queue;
+	}
+	get error() {
+		return this.errorState;
+	}
+	get isPolling() {
+		return this.pollingState;
+	}
+	get currentPage() {
+		return this.currentPageState;
+	}
+	get pageLimit() {
+		return this.pageLimitState;
+	}
+	get searchText() {
+		return this.searchTextState;
+	}
 
 	poll(): Promise<void> {
 		if (this.#running) {
@@ -45,7 +57,11 @@ class QueueStore extends BasePollStore {
 			const params: Record<string, string> = {};
 			if (this.searchTextState) params.search = this.searchTextState;
 
-			const res = await fetchQueue(this.currentPageState * this.pageLimitState, this.pageLimitState, params);
+			const res = await fetchQueue(
+				this.currentPageState * this.pageLimitState,
+				this.pageLimitState,
+				params
+			);
 			this.#queue = res.queue;
 			const totalRemaining = res.queue.slots.reduce((sum, s) => sum + s.remaining_bytes, 0);
 			setTotalRemainingBytes(totalRemaining);
@@ -70,7 +86,7 @@ class QueueStore extends BasePollStore {
 
 	handleWSEvent(event: WSEvent) {
 		if (event.event === 'queue_updated') {
-			this.poll();
+			void this.poll();
 		} else if (event.event === 'job_finalized') {
 			this.#handleJobFinalized(event.nzo_id);
 		}
@@ -84,12 +100,11 @@ class QueueStore extends BasePollStore {
 				slots: this.#queue.slots.filter((s) => s.nzo_id !== nzoId)
 			};
 			if (this.#queue.slots.length !== before) {
-				const totalRemaining = this.#queue.slots.reduce(
-					(sum, s) => sum + s.remaining_bytes, 0);
+				const totalRemaining = this.#queue.slots.reduce((sum, s) => sum + s.remaining_bytes, 0);
 				setTotalRemainingBytes(totalRemaining);
 			}
 		}
-		this.poll();
+		void this.poll();
 	}
 
 	// pauseAll and resumeAll toggle the global pause and then re-poll rather

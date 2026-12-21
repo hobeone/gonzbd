@@ -1,0 +1,8 @@
+[lint]
+typeAware = true
+
+[fmt]
+useTabs = true
+singleQuote = true
+printWidth = 100
+trailingComma = "none"

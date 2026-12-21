@@ -20,7 +20,12 @@ describe('ConfigTextarea', () => {
 
 	it('renders textarea with value from array prop', () => {
 		render(ConfigTextarea, {
-			props: { section: 'misc', keyword: 'host_whitelist', value: ['host1.com', 'host2.com'], label: 'Hosts' }
+			props: {
+				section: 'misc',
+				keyword: 'host_whitelist',
+				value: ['host1.com', 'host2.com'],
+				label: 'Hosts'
+			}
 		});
 		const textarea = screen.getByRole('textbox') as HTMLTextAreaElement;
 		expect(textarea.value).toBe('host1.com\nhost2.com');
@@ -29,7 +34,10 @@ describe('ConfigTextarea', () => {
 	it('renders description when provided', () => {
 		render(ConfigTextarea, {
 			props: {
-				section: 'misc', keyword: 'host_whitelist', value: [], label: 'Hosts',
+				section: 'misc',
+				keyword: 'host_whitelist',
+				value: [],
+				label: 'Hosts',
 				description: 'One host per line'
 			}
 		});
@@ -47,8 +55,11 @@ describe('ConfigTextarea', () => {
 		const onupdate = vi.fn();
 		render(ConfigTextarea, {
 			props: {
-				section: 'misc', keyword: 'host_whitelist',
-				value: ['old.com'], label: 'Hosts', onupdate
+				section: 'misc',
+				keyword: 'host_whitelist',
+				value: ['old.com'],
+				label: 'Hosts',
+				onupdate
 			}
 		});
 		const textarea = screen.getByRole('textbox') as HTMLTextAreaElement;
@@ -65,8 +76,11 @@ describe('ConfigTextarea', () => {
 		const onupdate = vi.fn();
 		render(ConfigTextarea, {
 			props: {
-				section: 'misc', keyword: 'test',
-				value: ['a', 'b'], label: 'Test', onupdate
+				section: 'misc',
+				keyword: 'test',
+				value: ['a', 'b'],
+				label: 'Test',
+				onupdate
 			}
 		});
 		const textarea = screen.getByRole('textbox') as HTMLTextAreaElement;
@@ -82,8 +96,11 @@ describe('ConfigTextarea', () => {
 		const onupdate = vi.fn();
 		render(ConfigTextarea, {
 			props: {
-				section: 'misc', keyword: 'test',
-				value: [], label: 'Test', onupdate
+				section: 'misc',
+				keyword: 'test',
+				value: [],
+				label: 'Test',
+				onupdate
 			}
 		});
 		const textarea = screen.getByRole('textbox') as HTMLTextAreaElement;
@@ -98,8 +115,11 @@ describe('ConfigTextarea', () => {
 		const onupdate = vi.fn();
 		render(ConfigTextarea, {
 			props: {
-				section: 'misc', keyword: 'test',
-				value: [], label: 'Test', onupdate
+				section: 'misc',
+				keyword: 'test',
+				value: [],
+				label: 'Test',
+				onupdate
 			}
 		});
 		const textarea = screen.getByRole('textbox') as HTMLTextAreaElement;

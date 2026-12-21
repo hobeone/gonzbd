@@ -284,7 +284,7 @@ describe('ConnectionStore', () => {
 		expect(getNextRetryAt()).not.toBeNull();
 
 		retryNow();
-		
+
 		// Probing starts synchronously on call
 		expect(isProbing()).toBe(true);
 		expect(getNextRetryAt()).toBeNull();

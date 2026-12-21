@@ -52,7 +52,11 @@ describe('StatusBar', () => {
 		vi.mocked(setBandwidthPerc).mockResolvedValue(undefined as any);
 		vi.mocked(formatSpeed).mockReturnValue('1.0 MB/s');
 		vi.mocked(formatSize).mockReturnValue('100.0 MB');
-		vi.mocked(getQueueSlots).mockReturnValue([{ nzo_id: '1' }, { nzo_id: '2' }, { nzo_id: '3' }] as any);
+		vi.mocked(getQueueSlots).mockReturnValue([
+			{ nzo_id: '1' },
+			{ nzo_id: '2' },
+			{ nzo_id: '3' }
+		] as any);
 		vi.mocked(isPaused).mockReturnValue(false);
 	});
 

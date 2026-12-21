@@ -28,7 +28,7 @@
 	let scripts = $state<string[]>(['None']);
 
 	const isReservedCategory = $derived(
-		category ? (category.name === '*' || category.name === 'Default') : false
+		category ? category.name === '*' || category.name === 'Default' : false
 	);
 
 	$effect(() => {
@@ -61,7 +61,11 @@
 	}
 </script>
 
-<Modal bind:open ariaLabel={category ? "Edit Category" : "Add Category"} class="w-full max-w-md p-6">
+<Modal
+	bind:open
+	ariaLabel={category ? 'Edit Category' : 'Add Category'}
+	class="w-full max-w-md p-6"
+>
 	<h2 class="text-lg font-semibold">
 		{category ? 'Edit Category' : 'Add Category'}
 	</h2>
@@ -69,7 +73,12 @@
 	<div class="mt-4 space-y-4">
 		<div class="space-y-1.5">
 			<label for="cat-name" class="text-sm font-medium">Category Name</label>
-			<Input id="cat-name" bind:value={draft.name} placeholder="e.g. tv" disabled={isReservedCategory} />
+			<Input
+				id="cat-name"
+				bind:value={draft.name}
+				placeholder="e.g. tv"
+				disabled={isReservedCategory}
+			/>
 		</div>
 
 		<div class="space-y-1.5">
@@ -79,7 +88,11 @@
 
 		<div class="space-y-1.5">
 			<label for="cat-script" class="text-sm font-medium">Script</label>
-			<select id="cat-script" bind:value={draft.script} class="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring">
+			<select
+				id="cat-script"
+				bind:value={draft.script}
+				class="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+			>
 				{#each scripts as s (s)}
 					<option value={s}>{s}</option>
 				{/each}
@@ -88,7 +101,12 @@
 
 		<div class="space-y-1.5">
 			<label for="cat-pp" class="text-sm font-medium">Post-Processing</label>
-			<select id="cat-pp" value={String(draft.pp)} onchange={updatePP} class="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring">
+			<select
+				id="cat-pp"
+				value={String(draft.pp)}
+				onchange={updatePP}
+				class="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+			>
 				{#each PP_LEVELS as l (l.level)}
 					<option value={String(l.level)}>{l.description}</option>
 				{/each}
@@ -97,7 +115,11 @@
 
 		<div class="space-y-1.5">
 			<label for="cat-priority" class="text-sm font-medium">Default Priority</label>
-			<select id="cat-priority" bind:value={draft.priority} class="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring">
+			<select
+				id="cat-priority"
+				bind:value={draft.priority}
+				class="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+			>
 				<option value={-100}>Default</option>
 				<option value={2}>Force</option>
 				<option value={1}>High</option>

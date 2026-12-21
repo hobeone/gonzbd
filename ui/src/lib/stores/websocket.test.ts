@@ -1,7 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { WSEvent } from './websocket.svelte';
 
-
 // Mock ConnectionStore — WS store reports success/failure to it.
 let authExpiredHandler: (() => void) | null = null;
 vi.mock('./connection.svelte', () => ({

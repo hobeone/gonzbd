@@ -64,9 +64,7 @@ describe('API Wrappers', () => {
 
 		it('falls back to status text when error body has no error field', async () => {
 			mockError(404, 'Not Found', { message: 'not helpful' });
-			await expect(fetchJSON('/api?mode=nope')).rejects.toThrow(
-				'API 404: Not Found'
-			);
+			await expect(fetchJSON('/api?mode=nope')).rejects.toThrow('API 404: Not Found');
 		});
 
 		it('passes redirect: manual and Accept: application/json to fetch', async () => {
@@ -78,9 +76,8 @@ describe('API Wrappers', () => {
 		});
 
 		it('suppresses rejection and triggers auth-expired state on opaqueredirect', async () => {
-			const { isAuthExpired, resetConnectionStoreForTest } = await import(
-				'./stores/connection.svelte'
-			);
+			const { isAuthExpired, resetConnectionStoreForTest } =
+				await import('./stores/connection.svelte');
 			resetConnectionStoreForTest();
 			mockFetch.mockResolvedValue({
 				ok: false,
@@ -106,9 +103,8 @@ describe('API Wrappers', () => {
 		});
 
 		it('suppresses rejection and triggers auth-expired state on 200 text/html', async () => {
-			const { isAuthExpired, resetConnectionStoreForTest } = await import(
-				'./stores/connection.svelte'
-			);
+			const { isAuthExpired, resetConnectionStoreForTest } =
+				await import('./stores/connection.svelte');
 			resetConnectionStoreForTest();
 			mockFetch.mockResolvedValue({
 				ok: true,

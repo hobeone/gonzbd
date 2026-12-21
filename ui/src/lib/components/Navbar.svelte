@@ -47,25 +47,33 @@
 		return registerShortcuts([
 			{ key: ' ', description: 'Pause / Resume', action: togglePause },
 			{ key: 'a', description: 'Add NZB', action: () => (addDialogOpen = !addDialogOpen) },
-			{ key: 'n', mod: 'ctrl', description: 'Add NZB', action: () => (addDialogOpen = !addDialogOpen) },
+			{
+				key: 'n',
+				mod: 'ctrl',
+				description: 'Add NZB',
+				action: () => (addDialogOpen = !addDialogOpen)
+			},
 			{ key: 's', description: 'Settings', action: () => (settingsOpen = !settingsOpen) },
-			{ key: 'v', description: 'Server Status', action: () => (serverStatusOpen = !serverStatusOpen) },
+			{
+				key: 'v',
+				description: 'Server Status',
+				action: () => (serverStatusOpen = !serverStatusOpen)
+			},
 			{ key: 'i', description: 'About', action: () => (aboutOpen = !aboutOpen) },
 			{ key: 'd', description: 'Toggle Theme', action: cycleTheme }
 		]);
 	});
 </script>
 
-<header class="sticky top-0 z-40 border-b border-border/50 bg-card/85 backdrop-blur-md transition-colors">
+<header
+	class="sticky top-0 z-40 border-b border-border/50 bg-card/85 backdrop-blur-md transition-colors"
+>
 	<div class="mx-auto flex h-16 max-w-7xl items-center gap-3 px-4">
-		<h1 class="text-xl font-bold tracking-tight text-foreground flex items-center gap-2 select-none">
+		<h1
+			class="text-xl font-bold tracking-tight text-foreground flex items-center gap-2 select-none"
+		>
 			<ArrowDownCircle class="size-6 text-primary" />
-			<a
-				href="/"
-				class="hover:opacity-85 transition-opacity"
-			>
-				GoNZBD
-			</a>
+			<a href="/" class="hover:opacity-85 transition-opacity"> GoNZBD </a>
 		</h1>
 
 		<Button

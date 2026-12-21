@@ -20,7 +20,9 @@
 	let loading = $state(false);
 	let saving = $state(false);
 	let error = $state<string | null>(null);
-	let dirtyFields = $state<{ section: string; keyword: string; value: string | number | boolean }[]>([]);
+	let dirtyFields = $state<
+		{ section: string; keyword: string; value: string | number | boolean }[]
+	>([]);
 
 	let activeSection = $state('general');
 	let serverEditOpen = $state(false);
@@ -28,7 +30,6 @@
 
 	let categoryEditOpen = $state(false);
 	let selectedCategory = $state<CategoryConfig | null>(null);
-
 
 	const sections = [
 		{ id: 'general', label: 'General' },
@@ -182,7 +183,10 @@
 			});
 			const r = (res as any).result;
 			if (r && typeof r.passed === 'boolean') {
-				return { ok: r.passed, message: r.message || (r.passed ? 'Connection successful!' : 'Connection failed.') };
+				return {
+					ok: r.passed,
+					message: r.message || (r.passed ? 'Connection successful!' : 'Connection failed.')
+				};
 			}
 			return { ok: true, message: 'Connection successful!' };
 		} catch (e) {
@@ -191,10 +195,18 @@
 	}
 </script>
 
-<Modal bind:open ariaLabel="Settings" class="flex h-[85vh] w-full max-w-4xl overflow-hidden rounded-3xl">
+<Modal
+	bind:open
+	ariaLabel="Settings"
+	class="flex h-[85vh] w-full max-w-4xl overflow-hidden rounded-3xl"
+>
 	<!-- Sidebar -->
-	<aside class="w-64 shrink-0 border-r border-border/80 dark:border-slate-800 bg-slate-50 dark:bg-[#0B101B] p-5">
-		<h2 class="px-2 text-base font-bold tracking-tight text-foreground flex items-center gap-2 select-none">
+	<aside
+		class="w-64 shrink-0 border-r border-border/80 dark:border-slate-800 bg-slate-50 dark:bg-[#0B101B] p-5"
+	>
+		<h2
+			class="px-2 text-base font-bold tracking-tight text-foreground flex items-center gap-2 select-none"
+		>
 			<SettingsIcon class="size-5 text-primary" />
 			Settings
 		</h2>
@@ -203,7 +215,9 @@
 				<button
 					onclick={() => (activeSection = section.id)}
 					class="w-full rounded-full px-4 py-2 text-left text-xs font-bold tracking-wide transition-all
-					{activeSection === section.id ? 'bg-primary text-primary-foreground shadow-xs' : 'text-muted-foreground hover:bg-muted hover:text-foreground'}"
+					{activeSection === section.id
+						? 'bg-primary text-primary-foreground shadow-xs'
+						: 'text-muted-foreground hover:bg-muted hover:text-foreground'}"
 				>
 					{section.label}
 				</button>
@@ -215,32 +229,34 @@
 	<div class="flex flex-1 flex-col overflow-hidden">
 		<div class="flex-1 overflow-y-auto p-8">
 			{#if error}
-				<div class="mb-6 flex items-center justify-between rounded-2xl border border-destructive/30 bg-destructive/10 p-4 text-xs text-destructive font-semibold">
+				<div
+					class="mb-6 flex items-center justify-between rounded-2xl border border-destructive/30 bg-destructive/10 p-4 text-xs text-destructive font-semibold"
+				>
 					<div class="flex items-center gap-2">
 						<AlertCircle class="size-4 shrink-0" />
 						<span>{error}</span>
 					</div>
-					<button onclick={() => (error = null)} class="text-destructive hover:opacity-80" aria-label="Dismiss error">
+					<button
+						onclick={() => (error = null)}
+						class="text-destructive hover:opacity-80"
+						aria-label="Dismiss error"
+					>
 						<X class="size-4 shrink-0" />
 					</button>
 				</div>
 			{/if}
 
 			{#if loading}
-				<div class="flex h-32 flex-col gap-3 items-center justify-center text-sm text-muted-foreground">
+				<div
+					class="flex h-32 flex-col gap-3 items-center justify-center text-sm text-muted-foreground"
+				>
 					<svg
 						class="size-8 animate-spin text-primary"
 						xmlns="http://www.w3.org/2000/svg"
 						fill="none"
 						viewBox="0 0 24 24"
 					>
-						<circle
-							class="opacity-25"
-							cx="12"
-							cy="12"
-							r="10"
-							stroke="currentColor"
-							stroke-width="4"
+						<circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"
 						></circle>
 						<path
 							class="opacity-75"
@@ -260,16 +276,28 @@
 				{:else if activeSection === 'servers'}
 					<ServersSection
 						{configData}
-						onAddServer={() => { selectedServer = null; serverEditOpen = true; }}
-						onEditServer={(s: ServerConfig) => { selectedServer = s; serverEditOpen = true; }}
+						onAddServer={() => {
+							selectedServer = null;
+							serverEditOpen = true;
+						}}
+						onEditServer={(s: ServerConfig) => {
+							selectedServer = s;
+							serverEditOpen = true;
+						}}
 						onTestServer={testServer}
 						onToggleServer={toggleServer}
 					/>
 				{:else if activeSection === 'categories'}
 					<CategoriesSection
 						{configData}
-						onAddCategory={() => { selectedCategory = null; categoryEditOpen = true; }}
-						onEditCategory={(c: CategoryConfig) => { selectedCategory = c; categoryEditOpen = true; }}
+						onAddCategory={() => {
+							selectedCategory = null;
+							categoryEditOpen = true;
+						}}
+						onEditCategory={(c: CategoryConfig) => {
+							selectedCategory = c;
+							categoryEditOpen = true;
+						}}
 						onDeleteCategory={deleteCategory}
 					/>
 				{/if}
@@ -277,10 +305,14 @@
 		</div>
 
 		<!-- Footer -->
-		<footer class="flex items-center justify-between border-t border-border/60 bg-muted/20 px-8 py-4">
+		<footer
+			class="flex items-center justify-between border-t border-border/60 bg-muted/20 px-8 py-4"
+		>
 			<div class="text-xs font-semibold text-muted-foreground">
 				{#if dirtyFields.length > 0}
-					<span class="text-amber-600 dark:text-amber-400 font-bold">{dirtyFields.length} unsaved change{dirtyFields.length > 1 ? 's' : ''}</span>
+					<span class="text-amber-600 dark:text-amber-400 font-bold"
+						>{dirtyFields.length} unsaved change{dirtyFields.length > 1 ? 's' : ''}</span
+					>
 				{:else}
 					<span>All changes saved</span>
 				{/if}
@@ -300,7 +332,8 @@
 					variant="outline"
 					class="rounded-full px-5 border-border text-foreground hover:bg-muted"
 					onclick={() => {
-						if (dirtyFields.length > 0 && !confirm('You have unsaved changes. Close anyway?')) return;
+						if (dirtyFields.length > 0 && !confirm('You have unsaved changes. Close anyway?'))
+							return;
 						open = false;
 					}}
 				>
@@ -323,4 +356,3 @@
 	category={selectedCategory}
 	onsave={saveCategory}
 />
-

@@ -167,14 +167,18 @@
 		</div>
 
 		<!-- Aggregate stats bar -->
-		<div class="grid grid-cols-3 gap-3 border-b border-m3-outline/10 bg-m3-surface-variant/20 px-6 py-3.5">
+		<div
+			class="grid grid-cols-3 gap-3 border-b border-m3-outline/10 bg-m3-surface-variant/20 px-6 py-3.5"
+		>
 			<div class="text-center">
 				<div class="text-xs font-semibold uppercase tracking-wider text-m3-primary">Speed</div>
 				<div class="mt-0.5 text-lg font-bold text-m3-on-surface">{formatBps(totalBps)}</div>
 			</div>
 			<div class="text-center">
 				<div class="text-xs font-semibold uppercase tracking-wider text-m3-primary">Active</div>
-				<div class="mt-0.5 text-lg font-bold text-m3-on-surface">{totalActiveConns} / {totalMaxConns}</div>
+				<div class="mt-0.5 text-lg font-bold text-m3-on-surface">
+					{totalActiveConns} / {totalMaxConns}
+				</div>
 				{#if totalInFlight > totalActiveConns}
 					<div class="text-[10px] font-medium text-m3-on-surface-variant/70">
 						{totalInFlight} articles in flight
@@ -190,7 +194,9 @@
 		<!-- Server list -->
 		<div class="flex-1 overflow-y-auto p-5 space-y-4">
 			{#if error}
-				<div class="rounded-2xl border border-destructive/20 bg-destructive/10 px-4 py-3 text-sm text-destructive font-semibold">
+				<div
+					class="rounded-2xl border border-destructive/20 bg-destructive/10 px-4 py-3 text-sm text-destructive font-semibold"
+				>
 					{error}
 				</div>
 			{/if}
@@ -201,7 +207,9 @@
 				{@const aggrBps = totalBps}
 				{@const speedPct = aggrBps > 0 ? (server.bps / aggrBps) * 100 : 0}
 
-				<div class="overflow-hidden rounded-2xl border border-m3-outline/20 bg-m3-surface-variant/10">
+				<div
+					class="overflow-hidden rounded-2xl border border-m3-outline/20 bg-m3-surface-variant/10"
+				>
 					<!-- Server header -->
 					<div class="flex items-stretch hover:bg-m3-surface-variant/20 transition-colors">
 						<button
@@ -212,9 +220,15 @@
 							<!-- Status dot -->
 							<div class="flex-shrink-0">
 								{#if !server.enabled}
-									<div class="size-2.5 rounded-full bg-m3-on-surface-variant/40" title="Disabled"></div>
+									<div
+										class="size-2.5 rounded-full bg-m3-on-surface-variant/40"
+										title="Disabled"
+									></div>
 								{:else if penalty}
-									<div class="size-2.5 rounded-full bg-amber-500 animate-pulse" title="Penalized"></div>
+									<div
+										class="size-2.5 rounded-full bg-amber-500 animate-pulse"
+										title="Penalized"
+									></div>
 								{:else if server.active}
 									<div class="size-2.5 rounded-full bg-emerald-500" title="Active"></div>
 								{:else}
@@ -225,14 +239,24 @@
 							<!-- Server info -->
 							<div class="min-w-0 flex-1">
 								<div class="flex items-center gap-2">
-									<span class="truncate font-semibold text-m3-on-surface text-sm">{server.name}</span>
+									<span class="truncate font-semibold text-m3-on-surface text-sm"
+										>{server.name}</span
+									>
 									{#if server.ssl}
-										<span class="rounded bg-green-500/10 px-1.5 py-0.5 text-[9px] font-bold uppercase text-green-600 dark:text-green-400">SSL</span>
+										<span
+											class="rounded bg-green-500/10 px-1.5 py-0.5 text-[9px] font-bold uppercase text-green-600 dark:text-green-400"
+											>SSL</span
+										>
 									{/if}
 									{#if server.optional}
-										<span class="rounded bg-m3-primary-container px-1.5 py-0.5 text-[9px] font-bold uppercase text-m3-on-primary-container">Backup</span>
+										<span
+											class="rounded bg-m3-primary-container px-1.5 py-0.5 text-[9px] font-bold uppercase text-m3-on-primary-container"
+											>Backup</span
+										>
 									{/if}
-									<span class="text-[10px] font-bold text-m3-on-surface-variant/80">P{server.priority}</span>
+									<span class="text-[10px] font-bold text-m3-on-surface-variant/80"
+										>P{server.priority}</span
+									>
 								</div>
 								<div class="mt-0.5 text-xs text-m3-on-surface-variant/80 font-medium">
 									{server.host}:{server.port}
@@ -255,7 +279,11 @@
 							</div>
 
 							<!-- Expand arrow -->
-							<ChevronDown class="size-4 text-muted-foreground transition-transform duration-200 {isExpanded ? 'rotate-180' : ''}" />
+							<ChevronDown
+								class="size-4 text-muted-foreground transition-transform duration-200 {isExpanded
+									? 'rotate-180'
+									: ''}"
+							/>
 						</button>
 
 						<!-- Settings (gear) button -->
@@ -268,8 +296,19 @@
 						>
 							{#if editLoadingFor === server.name}
 								<svg class="size-4 animate-spin text-primary" viewBox="0 0 24 24" fill="none">
-									<circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-									<path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+									<circle
+										class="opacity-25"
+										cx="12"
+										cy="12"
+										r="10"
+										stroke="currentColor"
+										stroke-width="4"
+									></circle>
+									<path
+										class="opacity-75"
+										fill="currentColor"
+										d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+									></path>
 								</svg>
 							{:else}
 								<Settings class="size-4" />
@@ -294,18 +333,26 @@
 							<div class="grid grid-cols-2 gap-x-4 gap-y-1.5 px-4 py-3 text-xs">
 								<div>
 									<span class="text-muted-foreground font-medium">Total Downloaded:</span>
-									<span class="ml-1 font-mono font-semibold text-foreground">{formatBytes(server.total_bytes)}</span>
+									<span class="ml-1 font-mono font-semibold text-foreground"
+										>{formatBytes(server.total_bytes)}</span
+									>
 								</div>
 								<div>
 									<span class="text-muted-foreground font-medium">Pipelining:</span>
-									<span class="ml-1 font-mono font-semibold text-foreground">{server.pipelining || 1}</span>
+									<span class="ml-1 font-mono font-semibold text-foreground"
+										>{server.pipelining || 1}</span
+									>
 								</div>
 							</div>
 
 							{#if penalty}
-								<div class="mx-4 mb-3 flex items-center gap-2 rounded-2xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs">
+								<div
+									class="mx-4 mb-3 flex items-center gap-2 rounded-2xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs"
+								>
 									<AlertTriangle class="size-3.5 text-amber-500" />
-									<span class="font-semibold text-amber-600 dark:text-amber-400">Penalized — {penalty} remaining</span>
+									<span class="font-semibold text-amber-600 dark:text-amber-400"
+										>Penalized — {penalty} remaining</span
+									>
 									<button
 										onclick={() => unblockServer(server.name)}
 										class="ml-auto rounded-full bg-amber-500 text-white px-2.5 py-0.5 text-[10px] font-bold hover:bg-amber-400"
@@ -317,8 +364,12 @@
 							{/if}
 
 							{#if !server.enabled}
-								<div class="mx-4 mb-3 flex items-center gap-2 rounded-2xl bg-m3-surface-variant/40 px-3 py-2 text-xs">
-									<span class="font-semibold text-m3-on-surface-variant/70">Server disabled in configuration</span>
+								<div
+									class="mx-4 mb-3 flex items-center gap-2 rounded-2xl bg-m3-surface-variant/40 px-3 py-2 text-xs"
+								>
+									<span class="font-semibold text-m3-on-surface-variant/70"
+										>Server disabled in configuration</span
+									>
 								</div>
 							{/if}
 
@@ -329,11 +380,22 @@
 								</div>
 								<div class="space-y-1">
 									{#each server.connections.toSorted((a, b) => a.index - b.index) as conn (conn.index)}
-										<div class="flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs {conn.article_id ? 'bg-m3-surface/50 shadow-m3-1' : 'bg-transparent'}">
-											<span class="w-6 flex-shrink-0 font-mono text-m3-on-surface-variant/70">#{conn.index}</span>
+										<div
+											class="flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs {conn.article_id
+												? 'bg-m3-surface/50 shadow-m3-1'
+												: 'bg-transparent'}"
+										>
+											<span class="w-6 flex-shrink-0 font-mono text-m3-on-surface-variant/70"
+												>#{conn.index}</span
+											>
 											{#if conn.article_id}
-												<div class="size-1.5 flex-shrink-0 rounded-full bg-emerald-500 animate-pulse"></div>
-												<span class="min-w-0 flex-1 truncate text-m3-on-surface font-medium" title={conn.subject || conn.article_id}>
+												<div
+													class="size-1.5 flex-shrink-0 rounded-full bg-emerald-500 animate-pulse"
+												></div>
+												<span
+													class="min-w-0 flex-1 truncate text-m3-on-surface font-medium"
+													title={conn.subject || conn.article_id}
+												>
 													{conn.subject || conn.article_id}
 												</span>
 												{#if conn.in_flight > 1}
@@ -344,13 +406,19 @@
 														×{conn.in_flight}
 													</span>
 												{/if}
-												<span class="flex-shrink-0 text-m3-on-surface-variant/80 font-medium">{formatBytes(conn.bytes)}</span>
-												<span class="flex-shrink-0 font-mono text-m3-on-surface-variant/70">{connDuration(conn)}</span>
+												<span class="flex-shrink-0 text-m3-on-surface-variant/80 font-medium"
+													>{formatBytes(conn.bytes)}</span
+												>
+												<span class="flex-shrink-0 font-mono text-m3-on-surface-variant/70"
+													>{connDuration(conn)}</span
+												>
 											{:else if conn.connected}
 												<div class="size-1.5 flex-shrink-0 rounded-full bg-m3-primary/60"></div>
 												<span class="text-m3-on-surface-variant/70">Idle</span>
 											{:else}
-												<div class="size-1.5 flex-shrink-0 rounded-full bg-m3-on-surface-variant/30"></div>
+												<div
+													class="size-1.5 flex-shrink-0 rounded-full bg-m3-on-surface-variant/30"
+												></div>
 												<span class="text-m3-on-surface-variant/50">Disconnected</span>
 											{/if}
 										</div>
@@ -370,7 +438,9 @@
 		</div>
 
 		<!-- Footer -->
-		<div class="border-t border-m3-outline/10 bg-m3-surface-variant/20 px-6 py-4 text-xs text-m3-on-surface-variant/80 font-medium">
+		<div
+			class="border-t border-m3-outline/10 bg-m3-surface-variant/20 px-6 py-4 text-xs text-m3-on-surface-variant/80 font-medium"
+		>
 			Auto-updating via WebSocket
 		</div>
 	</div>

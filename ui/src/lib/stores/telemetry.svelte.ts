@@ -15,13 +15,27 @@ class TelemetryStore {
 
 	#wsCleanup: (() => void) | null = null;
 
-	get speedBytesPerSec() { return this.#speedBytesPerSec; }
-	get speedHistory() { return this.#speedHistory; }
-	get totalRemainingBytes() { return this.#totalRemainingBytes; }
-	get speedLimitBytesPerSec() { return this.#speedLimitBytesPerSec; }
-	get bandwidthMaxBytesPerSec() { return this.#bandwidthMaxBytesPerSec; }
-	get bandwidthPerc() { return this.#bandwidthPerc; }
-	get serverStats() { return this.#serverStats; }
+	get speedBytesPerSec() {
+		return this.#speedBytesPerSec;
+	}
+	get speedHistory() {
+		return this.#speedHistory;
+	}
+	get totalRemainingBytes() {
+		return this.#totalRemainingBytes;
+	}
+	get speedLimitBytesPerSec() {
+		return this.#speedLimitBytesPerSec;
+	}
+	get bandwidthMaxBytesPerSec() {
+		return this.#bandwidthMaxBytesPerSec;
+	}
+	get bandwidthPerc() {
+		return this.#bandwidthPerc;
+	}
+	get serverStats() {
+		return this.#serverStats;
+	}
 
 	start() {
 		if (this.#wsCleanup) return;
@@ -42,7 +56,10 @@ class TelemetryStore {
 			this.#speedLimitBytesPerSec = event.speed_limit ?? 0;
 			this.#bandwidthMaxBytesPerSec = event.bandwidth_max ?? 0;
 			this.#bandwidthPerc = event.bandwidth_perc ?? 100;
-			this.#speedHistory = [...this.#speedHistory.slice(-(SPEED_HISTORY_SIZE - 1)), this.#speedBytesPerSec];
+			this.#speedHistory = [
+				...this.#speedHistory.slice(-(SPEED_HISTORY_SIZE - 1)),
+				this.#speedBytesPerSec
+			];
 			if (event.servers) {
 				this.#serverStats = event.servers;
 			}
@@ -54,7 +71,11 @@ class TelemetryStore {
 	}
 
 	async setBandwidthPerc(perc: number) {
-		await postAction('set_config', { section: 'downloads', keyword: 'bandwidth_perc', value: String(perc) });
+		await postAction('set_config', {
+			section: 'downloads',
+			keyword: 'bandwidth_perc',
+			value: String(perc)
+		});
 	}
 }
 

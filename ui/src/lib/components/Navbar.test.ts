@@ -32,7 +32,6 @@ describe('Navbar', () => {
 		expect(screen.getByRole('link', { name: 'GoNZBD' })).toHaveAttribute('href', '/');
 	});
 
-
 	it('shows Pause button when not paused', () => {
 		render(Navbar, { props: { paused: false } });
 		expect(screen.getByText('Pause')).toBeInTheDocument();

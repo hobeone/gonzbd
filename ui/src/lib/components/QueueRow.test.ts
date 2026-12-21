@@ -83,10 +83,10 @@ describe('QueueRow', () => {
 
 	it('renders progress bar and percentage', () => {
 		render(QueueRow, { slot: baseSlot, onremove: () => {} });
-		
+
 		// Percentage text
 		expect(screen.getByText('50.5%')).toBeInTheDocument();
-		
+
 		// Progress bar (Progress renders a plain div with role="progressbar")
 		const progress = screen.getByRole('progressbar');
 		expect(progress).toBeInTheDocument();
@@ -95,7 +95,7 @@ describe('QueueRow', () => {
 
 	it('applies pulse animation for active jobs', () => {
 		const { container } = render(QueueRow, { slot: baseSlot, onremove: () => {} });
-		
+
 		// Find progress element
 		const progress = container.querySelector('[data-slot="progress"]');
 		expect(progress?.className).toContain('animate-pulse');
@@ -104,7 +104,7 @@ describe('QueueRow', () => {
 	it('does not apply pulse animation for paused jobs', () => {
 		const pausedSlot = { ...baseSlot, status: 'Paused' };
 		const { container } = render(QueueRow, { slot: pausedSlot, onremove: () => {} });
-		
+
 		const progress = container.querySelector('[data-slot="progress"]');
 		expect(progress?.className).not.toContain('animate-pulse');
 	});
@@ -112,7 +112,7 @@ describe('QueueRow', () => {
 	it('does not apply pulse animation for queued jobs', () => {
 		const queuedSlot = { ...baseSlot, status: 'Queued' };
 		const { container } = render(QueueRow, { slot: queuedSlot, onremove: () => {} });
-		
+
 		const progress = container.querySelector('[data-slot="progress"]');
 		expect(progress?.className).not.toContain('animate-pulse');
 	});
@@ -228,7 +228,8 @@ describe('QueueRow', () => {
 	 * identity that doesn't collide on duplicate names.
 	 */
 	it('drawer renders multiple files with duplicate names without each_key_duplicate', async () => {
-		const dupName = 'Transfixed.25.04.26.Ariel.Demure.Getting.His.Attention.XXX.1080p.MP4-Narcos_[1a57ee682';
+		const dupName =
+			'Transfixed.25.04.26.Ariel.Demure.Getting.His.Attention.XXX.1080p.MP4-Narcos_[1a57ee682';
 		vi.mocked(fetchQueueJobDetail).mockResolvedValue({
 			status: true,
 			queue: {
@@ -236,7 +237,13 @@ describe('QueueRow', () => {
 					{
 						...baseSlot,
 						files: [
-							{ name: dupName, bytes: 1000, bytes_downloaded: 500, verified: true, state: 'downloading' },
+							{
+								name: dupName,
+								bytes: 1000,
+								bytes_downloaded: 500,
+								verified: true,
+								state: 'downloading'
+							},
 							{ name: dupName, bytes: 2000, bytes_downloaded: 0, verified: true, state: 'queued' },
 							{ name: dupName, bytes: 1500, bytes_downloaded: 1500, verified: true, state: 'done' }
 						]
@@ -270,9 +277,9 @@ describe('QueueRow', () => {
 		});
 
 		// No each_key_duplicate (or any other Svelte error) was logged.
-		const svelteErrors = errSpy.mock.calls.flat().filter(
-			(arg) => typeof arg === 'string' && arg.includes('each_key_duplicate')
-		);
+		const svelteErrors = errSpy.mock.calls
+			.flat()
+			.filter((arg) => typeof arg === 'string' && arg.includes('each_key_duplicate'));
 		expect(svelteErrors).toEqual([]);
 		errSpy.mockRestore();
 	});
@@ -292,8 +299,20 @@ describe('QueueRow', () => {
 		vi.useFakeTimers();
 		try {
 			const initialFiles = [
-				{ name: 'a.mkv', bytes: 1000, bytes_downloaded: 100, verified: true, state: 'downloading' as const },
-				{ name: 'b.mkv', bytes: 1000, bytes_downloaded: 1000, verified: true, state: 'done' as const }
+				{
+					name: 'a.mkv',
+					bytes: 1000,
+					bytes_downloaded: 100,
+					verified: true,
+					state: 'downloading' as const
+				},
+				{
+					name: 'b.mkv',
+					bytes: 1000,
+					bytes_downloaded: 1000,
+					verified: true,
+					state: 'done' as const
+				}
 			];
 			vi.mocked(fetchQueueJobDetail).mockResolvedValue({
 				status: true,
@@ -324,8 +343,20 @@ describe('QueueRow', () => {
 						{
 							...baseSlot,
 							files: [
-								{ name: 'a.mkv', bytes: 1000, bytes_downloaded: 500, verified: true, state: 'downloading' as const },
-								{ name: 'b.mkv', bytes: 1000, bytes_downloaded: 1000, verified: true, state: 'done' as const }
+								{
+									name: 'a.mkv',
+									bytes: 1000,
+									bytes_downloaded: 500,
+									verified: true,
+									state: 'downloading' as const
+								},
+								{
+									name: 'b.mkv',
+									bytes: 1000,
+									bytes_downloaded: 1000,
+									verified: true,
+									state: 'done' as const
+								}
 							]
 						}
 					]
@@ -383,9 +414,22 @@ describe('QueueRow', () => {
 		try {
 			vi.mocked(fetchQueueJobDetail).mockResolvedValue({
 				status: true,
-				queue: { slots: [{ ...baseSlot, files: [
-					{ name: 'a.mkv', bytes: 1000, bytes_downloaded: 100, verified: true, state: 'downloading' as const }
-				] }] }
+				queue: {
+					slots: [
+						{
+							...baseSlot,
+							files: [
+								{
+									name: 'a.mkv',
+									bytes: 1000,
+									bytes_downloaded: 100,
+									verified: true,
+									state: 'downloading' as const
+								}
+							]
+						}
+					]
+				}
 			} as any);
 
 			const { container, rerender } = render(QueueRow, {
@@ -434,9 +478,22 @@ describe('QueueRow', () => {
 		try {
 			vi.mocked(fetchQueueJobDetail).mockResolvedValue({
 				status: true,
-				queue: { slots: [{ ...baseSlot, files: [
-					{ name: 'a.mkv', bytes: 1000, bytes_downloaded: 0, verified: true, state: 'queued' as const }
-				] }] }
+				queue: {
+					slots: [
+						{
+							...baseSlot,
+							files: [
+								{
+									name: 'a.mkv',
+									bytes: 1000,
+									bytes_downloaded: 0,
+									verified: true,
+									state: 'queued' as const
+								}
+							]
+						}
+					]
+				}
 			} as any);
 
 			const { container } = render(QueueRow, { slot: baseSlot, onremove: () => {} });
@@ -448,11 +505,36 @@ describe('QueueRow', () => {
 			// Refresh returns three files — length grew.
 			vi.mocked(fetchQueueJobDetail).mockResolvedValue({
 				status: true,
-				queue: { slots: [{ ...baseSlot, files: [
-					{ name: 'a.mkv', bytes: 1000, bytes_downloaded: 0, verified: true, state: 'queued' as const },
-					{ name: 'b.mkv', bytes: 1000, bytes_downloaded: 0, verified: true, state: 'queued' as const },
-					{ name: 'c.mkv', bytes: 1000, bytes_downloaded: 0, verified: true, state: 'queued' as const }
-				] }] }
+				queue: {
+					slots: [
+						{
+							...baseSlot,
+							files: [
+								{
+									name: 'a.mkv',
+									bytes: 1000,
+									bytes_downloaded: 0,
+									verified: true,
+									state: 'queued' as const
+								},
+								{
+									name: 'b.mkv',
+									bytes: 1000,
+									bytes_downloaded: 0,
+									verified: true,
+									state: 'queued' as const
+								},
+								{
+									name: 'c.mkv',
+									bytes: 1000,
+									bytes_downloaded: 0,
+									verified: true,
+									state: 'queued' as const
+								}
+							]
+						}
+					]
+				}
 			} as any);
 
 			capturedWSHandler!({ event: 'queue_updated' });
@@ -491,7 +573,9 @@ describe('QueueRow', () => {
 		expect(screen.getByText('30%')).toBeInTheDocument();
 
 		const progress = screen.getAllByRole('progressbar');
-		const duProgress = progress.find(p => p.getAttribute('aria-valuenow') === '30' || p.getAttribute('aria-valuenow') === '3');
+		const duProgress = progress.find(
+			(p) => p.getAttribute('aria-valuenow') === '30' || p.getAttribute('aria-valuenow') === '3'
+		);
 		expect(duProgress).toBeTruthy();
 	});
 
@@ -503,7 +587,7 @@ describe('QueueRow', () => {
 				success_sets: ['set_a', 'set_b'],
 				failed_sets: ['set_c'],
 				failed_reasons: {
-					'set_c': 'volume set_c.part01.rar had failed/missing download articles'
+					set_c: 'volume set_c.part01.rar had failed/missing download articles'
 				}
 			}
 		};
@@ -514,7 +598,9 @@ describe('QueueRow', () => {
 		expect(row).toBeTruthy();
 		await fireEvent.click(row);
 
-		expect(screen.getByText(/Unpack failed: volume had failed or missing download blocks/)).toBeInTheDocument();
+		expect(
+			screen.getByText(/Unpack failed: volume had failed or missing download blocks/)
+		).toBeInTheDocument();
 		expect(screen.getByText('(2 OK, 1 Failed)')).toBeInTheDocument();
 	});
 
@@ -544,8 +630,20 @@ describe('QueueRow', () => {
 		it('states the bytes excluded from the row, summing held and skipped', async () => {
 			withFiles([
 				{ name: 'release.rar', bytes: 1000, bytes_downloaded: 1000, verified: true, state: 'done' },
-				{ name: 'x.vol000+01.par2', bytes: 300, bytes_downloaded: 0, verified: true, state: 'held' },
-				{ name: 'x.vol001+02.par2', bytes: 500, bytes_downloaded: 0, verified: true, state: 'skipped' }
+				{
+					name: 'x.vol000+01.par2',
+					bytes: 300,
+					bytes_downloaded: 0,
+					verified: true,
+					state: 'held'
+				},
+				{
+					name: 'x.vol001+02.par2',
+					bytes: 500,
+					bytes_downloaded: 0,
+					verified: true,
+					state: 'skipped'
+				}
 			]);
 			await openDrawer();
 
@@ -641,7 +739,10 @@ describe('QueueRow', () => {
 
 	describe('unwanted-extension label', () => {
 		it('labels a job the unwanted-extension check flagged', () => {
-			render(QueueRow, { slot: { ...baseSlot, status: 'Paused', labels: ['UNWANTED'] }, onremove: () => {} });
+			render(QueueRow, {
+				slot: { ...baseSlot, status: 'Paused', labels: ['UNWANTED'] },
+				onremove: () => {}
+			});
 			const badge = screen.getByTestId('unwanted-label');
 			expect(badge.textContent).toContain('UNWANTED');
 			expect(badge.getAttribute('title')).toContain('Resume');
@@ -734,7 +835,8 @@ describe('QueueRow', () => {
 	});
 
 	describe('progress verification', () => {
-		const HINT = 'Progress from the download record; it is checked against the files when the job next runs.';
+		const HINT =
+			'Progress from the download record; it is checked against the files when the job next runs.';
 
 		it('marks an unverified slot with the unverified class and the hint', () => {
 			const { container } = render(QueueRow, {
@@ -778,7 +880,9 @@ describe('QueueRow', () => {
 		it('flips a file verified flag in place on refresh', async () => {
 			vi.useFakeTimers();
 			try {
-				await openDrawer([{ name: 'a.mkv', bytes: 1000, bytes_downloaded: 0, verified: false, state: 'queued' }]);
+				await openDrawer([
+					{ name: 'a.mkv', bytes: 1000, bytes_downloaded: 0, verified: false, state: 'queued' }
+				]);
 				expect(screen.getAllByLabelText('not yet verified')).toHaveLength(1);
 				const before = screen.getByText('a.mkv').closest('tr');
 
@@ -788,7 +892,15 @@ describe('QueueRow', () => {
 						slots: [
 							{
 								...baseSlot,
-								files: [{ name: 'a.mkv', bytes: 1000, bytes_downloaded: 0, verified: true, state: 'queued' }]
+								files: [
+									{
+										name: 'a.mkv',
+										bytes: 1000,
+										bytes_downloaded: 0,
+										verified: true,
+										state: 'queued'
+									}
+								]
 							}
 						]
 					}

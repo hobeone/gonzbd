@@ -27,13 +27,15 @@ class WebSocketStore {
 	#handlers = new SvelteSet<Handler>();
 	#isConnected = $state(false);
 
-	get isConnected() { return this.#isConnected; }
+	get isConnected() {
+		return this.#isConnected;
+	}
 
 	#connect() {
 		if (this.#socket) return;
 
 		const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-		let url = `${protocol}//${window.location.host}/api/ws`;
+		const url = `${protocol}//${window.location.host}/api/ws`;
 
 		this.#socket = new WebSocket(url);
 

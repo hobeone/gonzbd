@@ -78,11 +78,15 @@
 </div>
 
 {#if getError()}
-	<div class="rounded-2xl border border-destructive/30 bg-destructive/10 p-4 text-xs font-semibold text-destructive">
+	<div
+		class="rounded-2xl border border-destructive/30 bg-destructive/10 p-4 text-xs font-semibold text-destructive"
+	>
 		API error: {getError()}
 	</div>
 {:else if slots().length === 0}
-	<div class="flex h-12 items-center justify-center rounded-2xl border border-border/60 bg-card/60 px-4 text-xs font-medium text-muted-foreground">
+	<div
+		class="flex h-12 items-center justify-center rounded-2xl border border-border/60 bg-card/60 px-4 text-xs font-medium text-muted-foreground"
+	>
 		{#if getQueue() === null}
 			<div class="flex items-center gap-2">
 				<Loader2 class="size-4 animate-spin text-muted-foreground" />
@@ -95,7 +99,9 @@
 {:else}
 	<div class="overflow-x-auto rounded-2xl border border-border/60 bg-card shadow-sm">
 		<table class="w-full text-left">
-			<thead class="border-b border-border/40 bg-muted/30 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+			<thead
+				class="border-b border-border/40 bg-muted/30 text-[11px] font-bold uppercase tracking-wider text-muted-foreground"
+			>
 				<tr>
 					<th class="px-5 py-3.5">Name</th>
 					<th class="px-5 py-3.5">Progress</th>
@@ -125,7 +131,9 @@
 <Modal bind:open={showDeleteConfirm} ariaLabel="Confirm Delete Job" class="w-full max-w-sm p-6">
 	<h2 class="text-base font-semibold text-foreground">Delete Job</h2>
 	<p class="mt-2 text-xs text-muted-foreground">
-		Are you sure you want to delete <span class="font-medium text-foreground">{deleteTarget?.name || deleteTarget?.filename}</span>?
+		Are you sure you want to delete <span class="font-medium text-foreground"
+			>{deleteTarget?.name || deleteTarget?.filename}</span
+		>?
 	</p>
 	<div class="mt-4 flex items-center gap-2">
 		<input
