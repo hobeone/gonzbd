@@ -45,7 +45,10 @@ class WebSocketStore {
 		};
 
 		this.#socket.onmessage = (event) => {
-			if (typeof event.data !== 'string') return;
+			if (typeof event.data !== 'string') {
+				console.error('Ignoring non-text WS event:', typeof event.data);
+				return;
+			}
 			try {
 				const data = JSON.parse(event.data) as WSEvent;
 				this.#handlers.forEach((h) => h(data));

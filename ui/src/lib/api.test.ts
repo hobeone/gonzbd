@@ -36,10 +36,6 @@ function mockError(status: number, statusText: string, body?: unknown) {
 	} as Response);
 }
 
-function firstFetchCall(): [string, RequestInit?] {
-	return mockFetch.mock.calls[0];
-}
-
 describe('API Wrappers', () => {
 	beforeEach(() => {
 		mockFetch.mockReset();
@@ -74,7 +70,7 @@ describe('API Wrappers', () => {
 		it('passes redirect: manual and Accept: application/json to fetch', async () => {
 			mockOk({ version: '1.0.0' });
 			await fetchJSON('/api?mode=version&output=json');
-			const [, opts] = firstFetchCall();
+			const [, opts] = mockFetch.mock.calls[0];
 			expect(opts?.redirect).toBe('manual');
 			expect(new Headers(opts?.headers).get('Accept')).toBe('application/json');
 		});
@@ -347,6 +343,13 @@ describe('API Wrappers', () => {
 			const file = new File(['big'], 'big.nzb');
 
 			await expect(uploadNzb(file)).rejects.toThrow('Upload 413: Payload Too Large');
+		});
+
+		it('extracts error field from JSON error body on upload failure', async () => {
+			mockError(400, 'Bad Request', { status: false, error: 'parse NZB: bad' });
+			const file = new File(['bad'], 'bad.nzb');
+
+			await expect(uploadNzb(file)).rejects.toThrow('parse NZB: bad');
 		});
 	});
 

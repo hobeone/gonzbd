@@ -149,7 +149,7 @@ export async function uploadNzb(
 	const url = apiUrl('addfile');
 	const res = await apiFetch(url, { method: 'POST', body: form });
 	if (!res.ok) {
-		throw new Error(`Upload ${res.status}: ${res.statusText}`);
+		throw new Error(await parseErrorMessage(res, `Upload ${res.status}: ${res.statusText}`));
 	}
 	return res.json() as Promise<StatusResponse>;
 }

@@ -17,7 +17,7 @@ vi.mock('./connection.svelte', async () => {
 	return createConnectionMock();
 });
 
-import { capturedWSHandler, resetWSMock } from './testing/wsMock.js';
+import { capturedWSHandlers, capturedWSHandler, resetWSMock } from './testing/wsMock.js';
 import type { QueueResponse } from '#lib/types.js';
 
 import {
@@ -354,7 +354,8 @@ describe('Queue Store', () => {
 			})
 		);
 
-		expect(capturedWSHandler).not.toBeNull();
+		// startPolling() subscribes both QueueStore and TelemetryStore.
+		expect(capturedWSHandlers.size).toBe(2);
 		capturedWSHandler({ event: 'job_finalized', nzo_id: 'nzo_1' });
 
 		// Slot was dropped synchronously, even though refetch is still pending.

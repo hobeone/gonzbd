@@ -204,8 +204,7 @@
 			{#each servers as server (server.name)}
 				{const penalty = $derived(formatPenalty(server.penalty_until))}
 				{const isExpanded = $derived(expandedServers.has(server.name))}
-				{const aggrBps = $derived(totalBps)}
-				{const speedPct = $derived(aggrBps > 0 ? (server.bps / aggrBps) * 100 : 0)}
+				{const speedPct = $derived(totalBps > 0 ? (server.bps / totalBps) * 100 : 0)}
 
 				<div
 					class="overflow-hidden rounded-2xl border border-m3-outline/20 bg-m3-surface-variant/10"
@@ -317,7 +316,7 @@
 					</div>
 
 					<!-- Speed proportion bar -->
-					{#if server.enabled && aggrBps > 0}
+					{#if server.enabled && totalBps > 0}
 						<div class="h-[3px] bg-border/40">
 							<div
 								class="h-full bg-primary transition-all duration-300"

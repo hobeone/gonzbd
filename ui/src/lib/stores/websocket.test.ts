@@ -62,6 +62,7 @@ describe('websocket store', () => {
 	});
 
 	afterEach(() => {
+		vi.restoreAllMocks();
 		vi.useRealTimers();
 		vi.resetModules();
 	});
@@ -161,8 +162,8 @@ describe('websocket store', () => {
 		}
 		expect(ws.readyState).toBe(3); // closed
 		expect(errorSpy).toHaveBeenCalledTimes(1);
+		expect(errorSpy).toHaveBeenCalledWith('WebSocket error:', expect.any(Event));
 
-		errorSpy.mockRestore();
 		unsub();
 	});
 
@@ -181,8 +182,27 @@ describe('websocket store', () => {
 		}
 		expect(handler).not.toHaveBeenCalled();
 		expect(errorSpy).toHaveBeenCalledTimes(1);
+		expect(errorSpy).toHaveBeenCalledWith('Failed to parse WS event:', expect.any(SyntaxError));
 
-		errorSpy.mockRestore();
+		unsub();
+	});
+
+	it('logs and ignores non-text frames', async () => {
+		const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const { subscribeWS } = await import('./websocket.svelte');
+		const handler = vi.fn();
+
+		const unsub = subscribeWS(handler);
+		const ws = MockWebSocket.instances[0];
+		ws.simulateOpen();
+
+		if (ws.onmessage) {
+			ws.onmessage(new MessageEvent('message', { data: new ArrayBuffer(1) }));
+		}
+		expect(handler).not.toHaveBeenCalled();
+		expect(errorSpy).toHaveBeenCalledTimes(1);
+		expect(errorSpy).toHaveBeenCalledWith('Ignoring non-text WS event:', 'object');
+
 		unsub();
 	});
 
