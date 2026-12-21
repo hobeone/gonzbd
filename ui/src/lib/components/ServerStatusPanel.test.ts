@@ -57,7 +57,10 @@ describe('ServerStatusPanel capacity totals', () => {
 
 	it('leaves a disabled server out of the connection total', () => {
 		vi.mocked(getServerStats).mockReturnValue([
-			server([conn({ index: 0, article_id: 'a@h', subject: 'f.rar', in_flight: 1 }), conn({ index: 1 })]),
+			server([
+				conn({ index: 0, article_id: 'a@h', subject: 'f.rar', in_flight: 1 }),
+				conn({ index: 1 })
+			]),
 			// Disabled: 60 configured connections the daemon will never open.
 			// It gets no connActivity entries at all, hence the empty list.
 			// Server.Active() returns false whenever Enable is false, so a

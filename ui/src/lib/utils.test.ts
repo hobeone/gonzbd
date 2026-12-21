@@ -111,7 +111,7 @@ describe('getCookie', () => {
 		// Reset document.cookie mock
 		Object.defineProperty(document, 'cookie', {
 			writable: true,
-			value: '',
+			value: ''
 		});
 	});
 
@@ -176,7 +176,9 @@ describe('apiFetchOptions', () => {
 
 describe('isAuthExpiredResponse', () => {
 	it('returns true for opaqueredirect responses', () => {
-		expect(isAuthExpiredResponse({ type: 'opaqueredirect', status: 0, ok: false } as Response)).toBe(true);
+		expect(
+			isAuthExpiredResponse({ type: 'opaqueredirect', status: 0, ok: false } as Response)
+		).toBe(true);
 	});
 
 	it('returns true for 401 Unauthorized responses', () => {
@@ -201,8 +203,12 @@ describe('isAuthExpiredResponse', () => {
 			headers: new Headers({ 'Content-Type': 'application/json' })
 		} as unknown as Response;
 		expect(isAuthExpiredResponse(okJson)).toBe(false);
-		expect(isAuthExpiredResponse({ type: 'basic', status: 403, ok: false } as Response)).toBe(false);
-		expect(isAuthExpiredResponse({ type: 'basic', status: 500, ok: false } as Response)).toBe(false);
+		expect(isAuthExpiredResponse({ type: 'basic', status: 403, ok: false } as Response)).toBe(
+			false
+		);
+		expect(isAuthExpiredResponse({ type: 'basic', status: 500, ok: false } as Response)).toBe(
+			false
+		);
 		expect(isAuthExpiredResponse(null)).toBe(false);
 	});
 });

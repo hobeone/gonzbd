@@ -25,11 +25,22 @@ describe('ServerEditDialog', () => {
 			props: {
 				open: true,
 				server: {
-					name: 'TestSrv', host: 'news.test.com', port: 119,
-					username: '', password: '', connections: 8, ssl: false,
-					ssl_verify: 2, ssl_ciphers: '', priority: 0,
-					required: false, optional: true, retention: 0,
-					timeout: 60, pipelining_requests: 2, enable: true
+					name: 'TestSrv',
+					host: 'news.test.com',
+					port: 119,
+					username: '',
+					password: '',
+					connections: 8,
+					ssl: false,
+					ssl_verify: 2,
+					ssl_ciphers: '',
+					priority: 0,
+					required: false,
+					optional: true,
+					retention: 0,
+					timeout: 60,
+					pipelining_requests: 2,
+					enable: true
 				},
 				onsave: vi.fn()
 			}
@@ -100,11 +111,22 @@ describe('ServerEditDialog', () => {
 			props: {
 				open: true,
 				server: {
-					name: 'TestSrv', host: 'news.test.com', port: 119,
-					username: '', password: '', connections: 8, ssl: false,
-					ssl_verify: 2, ssl_ciphers: '', priority: 0,
-					required: false, optional: true, retention: 0,
-					timeout: 60, pipelining_requests: 2, enable: true
+					name: 'TestSrv',
+					host: 'news.test.com',
+					port: 119,
+					username: '',
+					password: '',
+					connections: 8,
+					ssl: false,
+					ssl_verify: 2,
+					ssl_ciphers: '',
+					priority: 0,
+					required: false,
+					optional: true,
+					retention: 0,
+					timeout: 60,
+					pipelining_requests: 2,
+					enable: true
 				},
 				onsave: vi.fn(),
 				ondelete: vi.fn()
@@ -119,11 +141,22 @@ describe('ServerEditDialog', () => {
 			props: {
 				open: true,
 				server: {
-					name: 'TestSrv', host: 'news.test.com', port: 119,
-					username: '', password: '', connections: 8, ssl: false,
-					ssl_verify: 2, ssl_ciphers: '', priority: 0,
-					required: false, optional: true, retention: 0,
-					timeout: 60, pipelining_requests: 2, enable: true
+					name: 'TestSrv',
+					host: 'news.test.com',
+					port: 119,
+					username: '',
+					password: '',
+					connections: 8,
+					ssl: false,
+					ssl_verify: 2,
+					ssl_ciphers: '',
+					priority: 0,
+					required: false,
+					optional: true,
+					retention: 0,
+					timeout: 60,
+					pipelining_requests: 2,
+					enable: true
 				},
 				onsave: vi.fn(),
 				ondelete
@@ -140,11 +173,22 @@ describe('ServerEditDialog', () => {
 			props: {
 				open: true,
 				server: {
-					name: 'TestSrv', host: 'news.test.com', port: 119,
-					username: '', password: '', connections: 8, ssl: false,
-					ssl_verify: 2, ssl_ciphers: '', priority: 0,
-					required: false, optional: true, retention: 0,
-					timeout: 60, pipelining_requests: 2, enable: true
+					name: 'TestSrv',
+					host: 'news.test.com',
+					port: 119,
+					username: '',
+					password: '',
+					connections: 8,
+					ssl: false,
+					ssl_verify: 2,
+					ssl_ciphers: '',
+					priority: 0,
+					required: false,
+					optional: true,
+					retention: 0,
+					timeout: 60,
+					pipelining_requests: 2,
+					enable: true
 				},
 				onsave: vi.fn(),
 				ondelete: vi.fn()
@@ -216,5 +260,3 @@ describe('CategoryEditDialog', () => {
 		expect(screen.getByLabelText('Post-Processing')).toHaveValue('2');
 	});
 });
-
-

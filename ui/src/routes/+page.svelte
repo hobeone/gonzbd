@@ -9,7 +9,13 @@
 	import ConnectionOverlay from '#lib/components/ConnectionOverlay.svelte';
 	import ShortcutHelp from '#lib/components/ShortcutHelp.svelte';
 	import { onMount, onDestroy } from 'svelte';
-	import { startPolling, stopPolling, isPaused, getQueueSlots, getSpeedBytesPerSec } from '#lib/stores/queue.svelte.js';
+	import {
+		startPolling,
+		stopPolling,
+		isPaused,
+		getQueueSlots,
+		getSpeedBytesPerSec
+	} from '#lib/stores/queue.svelte.js';
 	import { startHistoryPolling, stopHistoryPolling } from '#lib/stores/history.svelte.js';
 	import { startWarningsPolling, stopWarningsPolling } from '#lib/stores/warnings.svelte.js';
 	import { faviconForState, type AppState } from '#lib/favicon.js';
@@ -37,25 +43,29 @@
 
 	const appState = $derived.by((): AppState => {
 		if (isPaused()) return 'paused';
-		if (getSpeedBytesPerSec() > 0 || getQueueSlots().some(s => s.status === 'Downloading')) return 'downloading';
+		if (getSpeedBytesPerSec() > 0 || getQueueSlots().some((s) => s.status === 'Downloading'))
+			return 'downloading';
 		return 'idle';
 	});
 
-	const titleEmoji = $derived(
-		appState === 'downloading' ? '⬇' : appState === 'paused' ? '⏸' : '●'
-	);
+	const titleEmoji = $derived(appState === 'downloading' ? '⬇' : appState === 'paused' ? '⏸' : '●');
 
 	const faviconHref = $derived(faviconForState(appState));
 </script>
 
 <svelte:head>
-	<title>{titleEmoji} {getQueueSlots().length} item{getQueueSlots().length !== 1 ? 's' : ''} | GoNZBD</title>
+	<title
+		>{titleEmoji}
+		{getQueueSlots().length} item{getQueueSlots().length !== 1 ? 's' : ''} | GoNZBD</title
+	>
 	<link rel="icon" type="image/svg+xml" href={faviconHref} />
 </svelte:head>
 
 <svelte:window onkeydown={handleGlobalShortcut} />
 
-<div class="flex min-h-screen flex-col bg-background text-foreground antialiased selection:bg-primary/20 selection:text-primary">
+<div
+	class="flex min-h-screen flex-col bg-background text-foreground antialiased selection:bg-primary/20 selection:text-primary"
+>
 	<Navbar />
 	<StatusBar />
 	<ConnectionOverlay />
@@ -84,4 +94,3 @@
 
 <Toast />
 <ShortcutHelp bind:open={helpOpen} />
-

@@ -61,7 +61,7 @@
 	$effect(() => {
 		// Only trigger when localSearch changes
 		const current = localSearch;
-		
+
 		const timeout = setTimeout(() => {
 			untrack(() => {
 				if (current !== getHistorySearch()) {
@@ -85,7 +85,9 @@
 	</div>
 
 	<div class="flex items-center gap-4">
-		<label class="flex cursor-pointer items-center gap-2.5 text-xs text-foreground font-medium select-none">
+		<label
+			class="flex cursor-pointer items-center gap-2.5 text-xs text-foreground font-medium select-none"
+		>
 			<input
 				type="checkbox"
 				checked={getHistoryFailedOnly()}
@@ -98,11 +100,15 @@
 </div>
 
 {#if getHistoryError()}
-	<div class="rounded-2xl border border-destructive/30 bg-destructive/10 p-4 text-xs font-semibold text-destructive">
+	<div
+		class="rounded-2xl border border-destructive/30 bg-destructive/10 p-4 text-xs font-semibold text-destructive"
+	>
 		API error: {getHistoryError()}
 	</div>
 {:else if slots().length === 0}
-	<div class="flex h-12 items-center justify-center rounded-2xl border border-border/60 bg-card/60 px-4 text-xs font-medium text-muted-foreground">
+	<div
+		class="flex h-12 items-center justify-center rounded-2xl border border-border/60 bg-card/60 px-4 text-xs font-medium text-muted-foreground"
+	>
 		{#if getHistory() === null}
 			<div class="flex items-center gap-2">
 				<Loader2 class="size-4 animate-spin text-muted-foreground" />
@@ -115,7 +121,9 @@
 {:else}
 	<div class="overflow-x-auto rounded-2xl border border-border/60 bg-card shadow-sm">
 		<table class="w-full text-left">
-			<thead class="border-b border-border/40 bg-muted/30 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+			<thead
+				class="border-b border-border/40 bg-muted/30 text-[11px] font-bold uppercase tracking-wider text-muted-foreground"
+			>
 				<tr>
 					<th class="px-5 py-3.5">Name</th>
 					<th class="px-5 py-3.5">Size</th>
@@ -141,10 +149,16 @@
 	/>
 {/if}
 
-<Modal bind:open={showDeleteConfirm} ariaLabel="Confirm Delete History Item" class="w-full max-w-sm p-6">
+<Modal
+	bind:open={showDeleteConfirm}
+	ariaLabel="Confirm Delete History Item"
+	class="w-full max-w-sm p-6"
+>
 	<h2 class="text-base font-semibold text-foreground">Delete History Item</h2>
 	<p class="mt-2 text-xs text-muted-foreground">
-		Are you sure you want to delete <span class="font-medium text-foreground">{deleteTarget?.name}</span> from history?
+		Are you sure you want to delete <span class="font-medium text-foreground"
+			>{deleteTarget?.name}</span
+		> from history?
 	</p>
 	<div class="mt-4 flex items-center gap-2">
 		<input

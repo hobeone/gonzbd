@@ -27,10 +27,17 @@ describe('DownloadsSection', () => {
 
 	describe('unwanted extensions', () => {
 		it('renders the three settings with their current values', () => {
-			const { container } = render(DownloadsSection, { configData: mockConfig, onFieldUpdate: vi.fn() });
+			const { container } = render(DownloadsSection, {
+				configData: mockConfig,
+				onFieldUpdate: vi.fn()
+			});
 			expect(screen.getByText('Unwanted Extensions')).toBeInTheDocument();
-			const action = container.querySelector('#downloads-action_on_unwanted_extensions') as HTMLSelectElement;
-			const mode = container.querySelector('#downloads-unwanted_extensions_mode') as HTMLSelectElement;
+			const action = container.querySelector(
+				'#downloads-action_on_unwanted_extensions'
+			) as HTMLSelectElement;
+			const mode = container.querySelector(
+				'#downloads-unwanted_extensions_mode'
+			) as HTMLSelectElement;
 			const list = container.querySelector('#downloads-unwanted_extensions') as HTMLTextAreaElement;
 			expect(action.value).toBe('pause');
 			expect(mode.value).toBe('blacklist');
@@ -56,7 +63,11 @@ describe('DownloadsSection', () => {
 			const el = container.querySelector('#downloads-unwanted_extensions') as HTMLTextAreaElement;
 			await fireEvent.input(el, { target: { value: 'exe\n msi \n\nvbs' } });
 			await fireEvent.blur(el);
-			expect(onFieldUpdate).toHaveBeenCalledWith('downloads', 'unwanted_extensions', '["exe","msi","vbs"]');
+			expect(onFieldUpdate).toHaveBeenCalledWith(
+				'downloads',
+				'unwanted_extensions',
+				'["exe","msi","vbs"]'
+			);
 		});
 	});
 
@@ -99,15 +110,25 @@ describe('DownloadsSection', () => {
 			newValue: string;
 			isSwitch?: boolean;
 		}> = [
-			{ keyword: 'bandwidth_max',        inputId: 'downloads-bandwidth_max',        newValue: '20M'  },
-			{ keyword: 'min_free_space',        inputId: 'downloads-min_free_space',        newValue: '2G'   },
-			{ keyword: 'max_art_tries',         inputId: 'downloads-max_art_tries',         newValue: '7'    },
-			{ keyword: 'max_active_jobs',       inputId: 'downloads-max_active_jobs',       newValue: '8'    },
-			{ keyword: 'top_only',               inputId: 'downloads-top_only',               newValue: '',    isSwitch: true },
-			{ keyword: 'on_demand_par2',        inputId: 'downloads-on_demand_par2',        newValue: '',    isSwitch: true },
-			{ keyword: 'replace_illegal_with',  inputId: 'downloads-replace_illegal_with',  newValue: '-'   },
-			{ keyword: 'replace_spaces_with',   inputId: 'downloads-replace_spaces_with',   newValue: '_'   },
-			{ keyword: 'strip_diacritics',      inputId: 'downloads-strip_diacritics',      newValue: '',    isSwitch: true },
+			{ keyword: 'bandwidth_max', inputId: 'downloads-bandwidth_max', newValue: '20M' },
+			{ keyword: 'min_free_space', inputId: 'downloads-min_free_space', newValue: '2G' },
+			{ keyword: 'max_art_tries', inputId: 'downloads-max_art_tries', newValue: '7' },
+			{ keyword: 'max_active_jobs', inputId: 'downloads-max_active_jobs', newValue: '8' },
+			{ keyword: 'top_only', inputId: 'downloads-top_only', newValue: '', isSwitch: true },
+			{
+				keyword: 'on_demand_par2',
+				inputId: 'downloads-on_demand_par2',
+				newValue: '',
+				isSwitch: true
+			},
+			{ keyword: 'replace_illegal_with', inputId: 'downloads-replace_illegal_with', newValue: '-' },
+			{ keyword: 'replace_spaces_with', inputId: 'downloads-replace_spaces_with', newValue: '_' },
+			{
+				keyword: 'strip_diacritics',
+				inputId: 'downloads-strip_diacritics',
+				newValue: '',
+				isSwitch: true
+			}
 		];
 
 		cases.forEach(({ keyword, inputId, newValue, isSwitch }) => {

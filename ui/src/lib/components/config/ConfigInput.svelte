@@ -59,12 +59,17 @@
 
 <div class="space-y-1.5 py-3">
 	<div class="flex items-center justify-between">
-		<label for="{section}-{keyword}" class="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">
+		<label
+			for="{section}-{keyword}"
+			class="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
+		>
 			{label}
 			{#if requiresRestart}
-				<span class="ml-1.5 inline-flex items-center rounded px-1.5 py-0.5
+				<span
+					class="ml-1.5 inline-flex items-center rounded px-1.5 py-0.5
         text-[10px] font-medium bg-amber-100 text-amber-800
-        dark:bg-amber-900/40 dark:text-amber-300">requires restart</span>
+        dark:bg-amber-900/40 dark:text-amber-300">requires restart</span
+				>
 			{/if}
 		</label>
 	</div>

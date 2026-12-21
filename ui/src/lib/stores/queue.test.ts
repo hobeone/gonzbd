@@ -17,11 +17,7 @@ vi.mock('./connection.svelte', async () => {
 	return createConnectionMock();
 });
 
-import {
-	capturedWSHandlers,
-	capturedWSHandler,
-	resetWSMock
-} from './testing/wsMock.js';
+import { capturedWSHandlers, capturedWSHandler, resetWSMock } from './testing/wsMock.js';
 
 import {
 	getQueue,
@@ -353,7 +349,11 @@ describe('Queue Store', () => {
 		// Make the next fetch hang so we can assert the optimistic update
 		// happened *before* the refetch resolved.
 		let resolveFetch: (v: any) => void = () => {};
-		vi.mocked(fetchQueue).mockReturnValue(new Promise((r) => { resolveFetch = r; }));
+		vi.mocked(fetchQueue).mockReturnValue(
+			new Promise((r) => {
+				resolveFetch = r;
+			})
+		);
 
 		expect(capturedWSHandler).not.toBeNull();
 		capturedWSHandler!({ event: 'job_finalized', nzo_id: 'nzo_1' });
@@ -366,7 +366,11 @@ describe('Queue Store', () => {
 
 		resolveFetch({
 			status: true,
-			queue: { slots: [{ nzo_id: 'nzo_2', name: 'Job2', remaining_bytes: 2000 }], noofslots: 1, paused: false }
+			queue: {
+				slots: [{ nzo_id: 'nzo_2', name: 'Job2', remaining_bytes: 2000 }],
+				noofslots: 1,
+				paused: false
+			}
 		});
 		await vi.advanceTimersByTimeAsync(0);
 	});

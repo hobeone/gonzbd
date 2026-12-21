@@ -27,7 +27,9 @@ class WebSocketStore {
 	#handlers = new SvelteSet<Handler>();
 	#isConnected = $state(false);
 
-	get isConnected() { return this.#isConnected; }
+	get isConnected() {
+		return this.#isConnected;
+	}
 
 	#connect() {
 		if (this.#socket) return;

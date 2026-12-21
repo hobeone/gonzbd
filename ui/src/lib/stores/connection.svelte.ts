@@ -75,11 +75,14 @@ class ConnectionStore {
 				}
 			});
 
-			setInterval(() => {
-				if (document.visibilityState === 'visible' && this.#connected) {
-					this.#checkSession();
-				}
-			}, 5 * 60 * 1000);
+			setInterval(
+				() => {
+					if (document.visibilityState === 'visible' && this.#connected) {
+						this.#checkSession();
+					}
+				},
+				5 * 60 * 1000
+			);
 		}
 	}
 

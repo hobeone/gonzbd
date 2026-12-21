@@ -43,7 +43,12 @@ describe('Pagination', () => {
 	});
 
 	it('is hidden when total is 0', () => {
-		const { container } = render(Pagination, { total: 0, limit: 10, page: 0, onPageChange: vi.fn() });
+		const { container } = render(Pagination, {
+			total: 0,
+			limit: 10,
+			page: 0,
+			onPageChange: vi.fn()
+		});
 		expect(container.querySelector('.mt-4')).toBeNull();
 	});
 });

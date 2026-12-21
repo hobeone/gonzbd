@@ -42,7 +42,8 @@
 
 	// Pick the best unit for the max bandwidth
 	function formatWithUnit(bytes: number): { value: string; unit: string } {
-		if (bytes >= 1024 * 1024 * 1024) return { value: (bytes / (1024 * 1024 * 1024)).toFixed(1), unit: 'GB/s' };
+		if (bytes >= 1024 * 1024 * 1024)
+			return { value: (bytes / (1024 * 1024 * 1024)).toFixed(1), unit: 'GB/s' };
 		if (bytes >= 1024 * 1024) return { value: (bytes / (1024 * 1024)).toFixed(1), unit: 'MB/s' };
 		if (bytes >= 1024) return { value: (bytes / 1024).toFixed(1), unit: 'KB/s' };
 		return { value: bytes.toFixed(0), unit: 'B/s' };
@@ -52,15 +53,17 @@
 	let maxFormatted = $derived(formatWithUnit(bandwidthMax));
 
 	// The effective speed at the current slider position
-	let effectiveBytes = $derived(bandwidthMax * (isDragging ? sliderValue : bandwidthPerc) / 100);
+	let effectiveBytes = $derived((bandwidthMax * (isDragging ? sliderValue : bandwidthPerc)) / 100);
 	let effectiveFormatted = $derived(formatWithUnit(effectiveBytes));
 	let displayPerc = $derived(isDragging ? sliderValue : bandwidthPerc);
 
 	// Compact limit label: "10M", "500K", "1G", or "Unlim"
 	function formatCompact(bytes: number): string {
 		if (bytes <= 0) return 'Unlim';
-		if (bytes >= 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024 * 1024)).toFixed(bytes % (1024 * 1024 * 1024) === 0 ? 0 : 1)}G`;
-		if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(bytes % (1024 * 1024) === 0 ? 0 : 1)}M`;
+		if (bytes >= 1024 * 1024 * 1024)
+			return `${(bytes / (1024 * 1024 * 1024)).toFixed(bytes % (1024 * 1024 * 1024) === 0 ? 0 : 1)}G`;
+		if (bytes >= 1024 * 1024)
+			return `${(bytes / (1024 * 1024)).toFixed(bytes % (1024 * 1024) === 0 ? 0 : 1)}M`;
 		if (bytes >= 1024) return `${(bytes / 1024).toFixed(bytes % 1024 === 0 ? 0 : 1)}K`;
 		return `${bytes}B`;
 	}
@@ -101,7 +104,9 @@
 <svelte:window onclick={handleWindowClick} />
 
 <div data-testid="status-bar" class="border-b border-border/50 bg-card text-foreground">
-	<div class="mx-auto flex max-w-7xl items-center gap-4 px-4 py-2 text-xs font-medium text-muted-foreground">
+	<div
+		class="mx-auto flex max-w-7xl items-center gap-4 px-4 py-2 text-xs font-medium text-muted-foreground"
+	>
 		<div class="flex items-center gap-2.5">
 			<SpeedGraph data={history} />
 			<!-- Speed display (read-only) -->
@@ -114,8 +119,14 @@
 					title="Click to set speed limit"
 				>
 					<span class="opacity-75">Limit:</span>
-					<span class="font-mono font-bold {bandwidthMax > 0 && bandwidthPerc < 100 ? 'text-amber-500' : 'text-foreground'}">{limitLabel}</span>
-					<ChevronDown class="size-3.5 text-muted-foreground transition-transform duration-200 group-hover:translate-y-0.5" />
+					<span
+						class="font-mono font-bold {bandwidthMax > 0 && bandwidthPerc < 100
+							? 'text-amber-500'
+							: 'text-foreground'}">{limitLabel}</span
+					>
+					<ChevronDown
+						class="size-3.5 text-muted-foreground transition-transform duration-200 group-hover:translate-y-0.5"
+					/>
 				</button>
 
 				{#if showPopover}
@@ -127,16 +138,25 @@
 						{#if bandwidthMax > 0}
 							<!-- Header -->
 							<div class="border-b border-border/60 pb-2.5 mb-2.5">
-								<p class="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Bandwidth Limit</p>
-								<p class="mt-0.5 text-xs text-muted-foreground/80 font-mono">Max: {maxFormatted.value} {maxFormatted.unit}</p>
+								<p class="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+									Bandwidth Limit
+								</p>
+								<p class="mt-0.5 text-xs text-muted-foreground/80 font-mono">
+									Max: {maxFormatted.value}
+									{maxFormatted.unit}
+								</p>
 							</div>
 
 							<!-- Slider -->
 							<div class="py-1">
 								<!-- Live value display -->
 								<div class="mb-3 flex items-baseline justify-between">
-									<span class="text-2xl font-mono font-bold tabular-nums text-foreground">{displayPerc}%</span>
-									<span class="text-xs font-mono font-semibold text-muted-foreground">{effectiveFormatted.value} {effectiveFormatted.unit}</span>
+									<span class="text-2xl font-mono font-bold tabular-nums text-foreground"
+										>{displayPerc}%</span
+									>
+									<span class="text-xs font-mono font-semibold text-muted-foreground"
+										>{effectiveFormatted.value} {effectiveFormatted.unit}</span
+									>
 								</div>
 
 								<!-- Range input -->
@@ -153,7 +173,9 @@
 								/>
 
 								<!-- Scale markers -->
-								<div class="mt-1 flex justify-between text-[10px] font-mono text-muted-foreground/70">
+								<div
+									class="mt-1 flex justify-between text-[10px] font-mono text-muted-foreground/70"
+								>
 									<span>1%</span>
 									<span>25%</span>
 									<span>50%</span>
@@ -164,7 +186,9 @@
 						{:else}
 							<!-- No bandwidth limit configured -->
 							<div class="py-4 text-center">
-								<div class="mx-auto mb-2 flex h-10 w-10 items-center justify-center rounded-full bg-muted">
+								<div
+									class="mx-auto mb-2 flex h-10 w-10 items-center justify-center rounded-full bg-muted"
+								>
 									<Settings class="size-5 text-muted-foreground" />
 								</div>
 								<p class="text-sm font-semibold text-foreground">No bandwidth limit set</p>
@@ -184,7 +208,10 @@
 		<div class="h-3.5 w-px bg-border/60"></div>
 		<span class="font-mono tabular-nums">ETA: {eta}</span>
 		{#if paused}
-			<span class="ml-auto font-bold tracking-wider text-[10px] uppercase bg-amber-500/15 text-amber-500 border border-amber-500/30 px-2.5 py-0.5 rounded-full select-none">PAUSED</span>
+			<span
+				class="ml-auto font-bold tracking-wider text-[10px] uppercase bg-amber-500/15 text-amber-500 border border-amber-500/30 px-2.5 py-0.5 rounded-full select-none"
+				>PAUSED</span
+			>
 		{/if}
 	</div>
 </div>
@@ -211,7 +238,9 @@
 		border: 2px solid var(--color-m3-surface);
 		box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
 		cursor: grab;
-		transition: transform 0.15s ease, box-shadow 0.15s ease;
+		transition:
+			transform 0.15s ease,
+			box-shadow 0.15s ease;
 	}
 
 	.slider::-webkit-slider-thumb:hover {

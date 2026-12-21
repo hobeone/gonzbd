@@ -63,9 +63,7 @@ describe('AboutDialog build info', () => {
 	});
 
 	it('hides each row only when its value is genuinely absent', async () => {
-		vi.mocked(fetchJSON).mockResolvedValue(
-			about({ commit: '', commit_time: '', build_date: '' })
-		);
+		vi.mocked(fetchJSON).mockResolvedValue(about({ commit: '', commit_time: '', build_date: '' }));
 		render(AboutDialog, { props: { open: true } });
 
 		expect(await screen.findByText('v1.2.3')).toBeInTheDocument();

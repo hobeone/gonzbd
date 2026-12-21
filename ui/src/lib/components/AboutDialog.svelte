@@ -88,12 +88,8 @@
 					{ label: 'Complete', value: info.complete_dir, mono: true },
 					{ label: 'Admin', value: info.admin_dir, mono: true },
 					...(info.log_dir ? [{ label: 'Logs', value: info.log_dir, mono: true }] : []),
-					...(info.dirscan_dir
-						? [{ label: 'Dirscan', value: info.dirscan_dir, mono: true }]
-						: []),
-					...(info.script_dir
-						? [{ label: 'Scripts', value: info.script_dir, mono: true }]
-						: [])
+					...(info.dirscan_dir ? [{ label: 'Dirscan', value: info.dirscan_dir, mono: true }] : []),
+					...(info.script_dir ? [{ label: 'Scripts', value: info.script_dir, mono: true }] : [])
 				]
 			},
 			{
@@ -139,13 +135,7 @@
 					fill="none"
 					viewBox="0 0 24 24"
 				>
-					<circle
-						class="opacity-25"
-						cx="12"
-						cy="12"
-						r="10"
-						stroke="currentColor"
-						stroke-width="4"
+					<circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"
 					></circle>
 					<path
 						class="opacity-75"
@@ -165,17 +155,13 @@
 				{#if i > 0}
 					<div class="my-4 h-px bg-border/40"></div>
 				{/if}
-				<h3
-					class="mb-3 text-[11px] font-bold uppercase tracking-wider text-primary"
-				>
+				<h3 class="mb-3 text-[11px] font-bold uppercase tracking-wider text-primary">
 					{section.title}
 				</h3>
 				<dl class="space-y-2">
 					{#each section.rows as row (row.label)}
 						<div class="flex items-start gap-3">
-							<dt
-								class="w-24 shrink-0 text-xs font-semibold text-muted-foreground"
-							>
+							<dt class="w-24 shrink-0 text-xs font-semibold text-muted-foreground">
 								{row.label}
 							</dt>
 							<dd

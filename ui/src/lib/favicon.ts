@@ -11,7 +11,7 @@
 export type AppState = 'downloading' | 'paused' | 'idle';
 
 const FAVICONS: Record<AppState, string> = {
-  downloading: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+	downloading: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
     <defs>
       <linearGradient id="g" x1="0" y1="0" x2="0" y2="1">
         <stop offset="0%" stop-color="#22c55e"/>
@@ -22,7 +22,7 @@ const FAVICONS: Record<AppState, string> = {
     <path d="M16 6v14M10 16l6 6 6-6" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
   </svg>`,
 
-  paused: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+	paused: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
     <defs>
       <linearGradient id="a" x1="0" y1="0" x2="0" y2="1">
         <stop offset="0%" stop-color="#f59e0b"/>
@@ -34,7 +34,7 @@ const FAVICONS: Record<AppState, string> = {
     <rect x="18" y="9" width="4" height="14" rx="1" fill="#fff"/>
   </svg>`,
 
-  idle: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+	idle: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
     <defs>
       <linearGradient id="i" x1="0" y1="0" x2="0" y2="1">
         <stop offset="0%" stop-color="#6b7280"/>
@@ -43,11 +43,11 @@ const FAVICONS: Record<AppState, string> = {
     </defs>
     <circle cx="16" cy="16" r="15" fill="url(#i)"/>
     <circle cx="16" cy="16" r="5" fill="#fff" opacity="0.8"/>
-  </svg>`,
+  </svg>`
 };
 
 /** Returns an SVG data URI suitable for `<link rel="icon" href="...">`. */
 export function faviconForState(state: AppState): string {
-  const svg = FAVICONS[state];
-  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+	const svg = FAVICONS[state];
+	return `data:image/svg+xml,${encodeURIComponent(svg)}`;
 }

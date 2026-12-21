@@ -81,16 +81,30 @@
 				</svg>
 
 				<div class="flex-1 min-w-0">
-					<p class="text-sm font-semibold text-purple-900 dark:text-purple-200">
-						Session Expired
-					</p>
+					<p class="text-sm font-semibold text-purple-900 dark:text-purple-200">Session Expired</p>
 					<p class="text-xs text-purple-700 dark:text-purple-300 flex items-center gap-1.5">
 						{#if isAuthReloadSuppressed()}
-							Automatic redirect paused — click Log In Now, or check proxy/auth settings if this repeats.
+							Automatic redirect paused — click Log In Now, or check proxy/auth settings if this
+							repeats.
 						{:else}
-							<svg class="animate-spin h-3 w-3 text-purple-600 dark:text-purple-400" fill="none" viewBox="0 0 24 24">
-								<circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-								<path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+							<svg
+								class="animate-spin h-3 w-3 text-purple-600 dark:text-purple-400"
+								fill="none"
+								viewBox="0 0 24 24"
+							>
+								<circle
+									class="opacity-25"
+									cx="12"
+									cy="12"
+									r="10"
+									stroke="currentColor"
+									stroke-width="4"
+								></circle>
+								<path
+									class="opacity-75"
+									fill="currentColor"
+									d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+								></path>
 							</svg>
 							Redirecting to login page…
 						{/if}
@@ -114,50 +128,50 @@
 			<div
 				class="flex items-center gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 shadow-sm dark:border-amber-700 dark:bg-amber-950"
 			>
-			<!-- Pulsing wifi-off icon -->
-			<svg
-				xmlns="http://www.w3.org/2000/svg"
-				viewBox="0 0 24 24"
-				fill="none"
-				stroke="currentColor"
-				stroke-width="2"
-				stroke-linecap="round"
-				stroke-linejoin="round"
-				class="size-5 shrink-0 animate-pulse text-amber-600 dark:text-amber-400"
-			>
-				<line x1="2" y1="2" x2="22" y2="22" />
-				<path d="M8.5 16.5a5 5 0 0 1 7 0" />
-				<path d="M2 8.82a15 15 0 0 1 4.17-2.65" />
-				<path d="M10.66 5c4.01-.36 8.14.9 11.34 3.76" />
-				<path d="M16.85 11.25a10 10 0 0 1 2.22 1.68" />
-				<path d="M5 12.86a10 10 0 0 1 5.17-2.89" />
-				<line x1="12" y1="20" x2="12.01" y2="20" />
-			</svg>
+				<!-- Pulsing wifi-off icon -->
+				<svg
+					xmlns="http://www.w3.org/2000/svg"
+					viewBox="0 0 24 24"
+					fill="none"
+					stroke="currentColor"
+					stroke-width="2"
+					stroke-linecap="round"
+					stroke-linejoin="round"
+					class="size-5 shrink-0 animate-pulse text-amber-600 dark:text-amber-400"
+				>
+					<line x1="2" y1="2" x2="22" y2="22" />
+					<path d="M8.5 16.5a5 5 0 0 1 7 0" />
+					<path d="M2 8.82a15 15 0 0 1 4.17-2.65" />
+					<path d="M10.66 5c4.01-.36 8.14.9 11.34 3.76" />
+					<path d="M16.85 11.25a10 10 0 0 1 2.22 1.68" />
+					<path d="M5 12.86a10 10 0 0 1 5.17-2.89" />
+					<line x1="12" y1="20" x2="12.01" y2="20" />
+				</svg>
 
-			<div class="flex-1 min-w-0">
-				<p class="text-sm font-medium text-amber-800 dark:text-amber-200">
-					Unable to reach GoNZBD server
-				</p>
-				<p class="text-xs text-amber-600 dark:text-amber-400">
-					{#if isProbing()}
-						Retrying…
-					{:else if secondsUntilRetry > 0}
-						Retrying in {secondsUntilRetry}s…
-					{:else}
-						{getLastError() ?? 'Connection lost'}
-					{/if}
-				</p>
+				<div class="flex-1 min-w-0">
+					<p class="text-sm font-medium text-amber-800 dark:text-amber-200">
+						Unable to reach GoNZBD server
+					</p>
+					<p class="text-xs text-amber-600 dark:text-amber-400">
+						{#if isProbing()}
+							Retrying…
+						{:else if secondsUntilRetry > 0}
+							Retrying in {secondsUntilRetry}s…
+						{:else}
+							{getLastError() ?? 'Connection lost'}
+						{/if}
+					</p>
+				</div>
+
+				<button
+					onclick={retryNow}
+					disabled={isProbing()}
+					class="shrink-0 rounded-md border border-amber-300 bg-amber-100 px-3 py-1.5 text-xs font-medium text-amber-800 transition hover:bg-amber-200 disabled:opacity-50 dark:border-amber-600 dark:bg-amber-900 dark:text-amber-200 dark:hover:bg-amber-800"
+				>
+					Retry Now
+				</button>
 			</div>
-
-			<button
-				onclick={retryNow}
-				disabled={isProbing()}
-				class="shrink-0 rounded-md border border-amber-300 bg-amber-100 px-3 py-1.5 text-xs font-medium text-amber-800 transition hover:bg-amber-200 disabled:opacity-50 dark:border-amber-600 dark:bg-amber-900 dark:text-amber-200 dark:hover:bg-amber-800"
-			>
-				Retry Now
-			</button>
 		</div>
-	</div>
 	{/if}
 {:else if showReconnected}
 	<!-- Brief reconnected flash -->

@@ -72,9 +72,7 @@ describe('Telemetry Store', () => {
 				{
 					name: 'Server1',
 					active: true,
-					connections: [
-						{ id: 1, active: true, article: 'art1' }
-					]
+					connections: [{ id: 1, active: true, article: 'art1' }]
 				}
 			]
 		});

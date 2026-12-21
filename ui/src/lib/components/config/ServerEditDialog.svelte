@@ -124,11 +124,11 @@
 	}
 </script>
 
-<Modal bind:open ariaLabel={server ? "Edit Server" : "Add Server"} class="w-full max-w-lg p-6">
+<Modal bind:open ariaLabel={server ? 'Edit Server' : 'Add Server'} class="w-full max-w-lg p-6">
 	<h2 class="text-lg font-semibold">
 		{server ? 'Edit Server' : 'Add Server'}
 	</h2>
-	
+
 	<div class="mt-4 grid grid-cols-2 gap-4">
 		<div class="col-span-2 space-y-1.5">
 			<label for="server-name" class="text-sm font-medium">Server Name</label>
@@ -157,12 +157,24 @@
 
 		<div class="space-y-1.5">
 			<label for="server-connections" class="text-sm font-medium">Connections</label>
-			<Input id="server-connections" type="number" bind:value={draft.connections} min="1" max="100" />
+			<Input
+				id="server-connections"
+				type="number"
+				bind:value={draft.connections}
+				min="1"
+				max="100"
+			/>
 		</div>
 
 		<div class="space-y-1.5">
 			<label for="server-pipelining" class="text-sm font-medium">Pipeline Depth</label>
-			<Input id="server-pipelining" type="number" bind:value={draft.pipelining_requests} min="1" max="10" />
+			<Input
+				id="server-pipelining"
+				type="number"
+				bind:value={draft.pipelining_requests}
+				min="1"
+				max="10"
+			/>
 			<p class="text-xs text-muted-foreground">Commands in-flight per connection</p>
 		</div>
 
@@ -217,20 +229,27 @@
 				</label>
 			</div>
 			<p class="text-xs text-muted-foreground">
-				Backup servers can be auto-disabled when failure rate is high. Required servers are never auto-disabled.
+				Backup servers can be auto-disabled when failure rate is high. Required servers are never
+				auto-disabled.
 			</p>
 		</div>
 	</div>
 
 	{#if testResult}
-		<div class="mt-4 rounded-md p-3 text-sm {testResult.ok ? 'bg-green-50 dark:bg-green-950 text-green-700 dark:text-green-300' : 'bg-red-50 dark:bg-red-950 text-red-700 dark:text-red-300'}">
+		<div
+			class="mt-4 rounded-md p-3 text-sm {testResult.ok
+				? 'bg-green-50 dark:bg-green-950 text-green-700 dark:text-green-300'
+				: 'bg-red-50 dark:bg-red-950 text-red-700 dark:text-red-300'}"
+		>
 			{testResult.message}
 		</div>
 	{/if}
 
 	{#if confirmingDelete}
 		<div class="mt-6 flex items-center justify-between rounded-md bg-destructive/10 px-3 py-2">
-			<span class="text-sm text-destructive font-medium">Delete <strong>{originalName}</strong>?</span>
+			<span class="text-sm text-destructive font-medium"
+				>Delete <strong>{originalName}</strong>?</span
+			>
 			<div class="flex gap-2">
 				<Button variant="ghost" size="xs" onclick={() => (confirmingDelete = false)}>No</Button>
 				<Button variant="destructive" size="xs" onclick={handleDelete}>Yes, delete</Button>
@@ -246,7 +265,12 @@
 		</div>
 
 		{#if server && ondelete && !confirmingDelete}
-			<Button variant="ghost" size="sm" class="text-destructive" onclick={() => (confirmingDelete = true)}>Delete</Button>
+			<Button
+				variant="ghost"
+				size="sm"
+				class="text-destructive"
+				onclick={() => (confirmingDelete = true)}>Delete</Button
+			>
 		{/if}
 
 		<div class="flex flex-1 justify-end gap-3">

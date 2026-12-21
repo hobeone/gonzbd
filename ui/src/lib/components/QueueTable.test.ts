@@ -56,17 +56,16 @@ describe('QueueTable', () => {
 		vi.mocked(getQueueSearch).mockReturnValue('');
 	});
 
-
 	it('opens delete confirmation dialog when row delete is clicked', async () => {
 		render(QueueTable);
-		
+
 		const deleteBtn = screen.getByTitle('Delete');
 		await fireEvent.click(deleteBtn);
 
 		// Check if the dialog appears
 		expect(screen.getByRole('heading', { name: 'Delete Job' })).toBeInTheDocument();
 		expect(screen.getByText(/Are you sure you want to delete/)).toBeInTheDocument();
-		
+
 		// The job name should appear in the dialog description (multiple matches exist because of the row)
 		const matches = screen.getAllByText('Test.NZB');
 		expect(matches.length).toBeGreaterThan(1);
@@ -115,5 +114,4 @@ describe('QueueTable', () => {
 
 		expect(screen.getByText(/Connection refused/)).toBeInTheDocument();
 	});
-	});
-
+});

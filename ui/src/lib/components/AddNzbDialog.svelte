@@ -24,7 +24,7 @@
 		if (open) {
 			reset();
 			fetchCategories().then((cats) => {
-				const filtered = cats.filter(c => c !== '*');
+				const filtered = cats.filter((c) => c !== '*');
 				categories = ['*', ...filtered];
 			});
 		}
@@ -129,23 +129,27 @@
 		ondragleave={() => (dragging = false)}
 	>
 		<h2 class="text-lg font-semibold tracking-tight text-foreground">Add NZB</h2>
-		<p class="mt-1 text-sm text-muted-foreground">
-			Upload an NZB file or paste a URL.
-		</p>
+		<p class="mt-1 text-sm text-muted-foreground">Upload an NZB file or paste a URL.</p>
 
 		<div class="mt-4">
 			<div class="flex gap-1 border-b border-border/60">
 				<button
 					type="button"
 					onclick={() => (activeTab = 'file')}
-					class="border-b-2 px-4 py-2 text-sm font-semibold tracking-wide transition-all {activeTab === 'file' ? 'border-primary text-primary' : 'border-transparent text-muted-foreground'}"
+					class="border-b-2 px-4 py-2 text-sm font-semibold tracking-wide transition-all {activeTab ===
+					'file'
+						? 'border-primary text-primary'
+						: 'border-transparent text-muted-foreground'}"
 				>
 					File
 				</button>
 				<button
 					type="button"
 					onclick={() => (activeTab = 'url')}
-					class="border-b-2 px-4 py-2 text-sm font-semibold tracking-wide transition-all {activeTab === 'url' ? 'border-primary text-primary' : 'border-transparent text-muted-foreground'}"
+					class="border-b-2 px-4 py-2 text-sm font-semibold tracking-wide transition-all {activeTab ===
+					'url'
+						? 'border-primary text-primary'
+						: 'border-transparent text-muted-foreground'}"
 				>
 					URL
 				</button>
@@ -194,7 +198,9 @@
 					/>
 				</div>
 				<div class="pt-5">
-					<label class="flex items-center gap-2 cursor-pointer text-sm font-medium text-foreground select-none">
+					<label
+						class="flex items-center gap-2 cursor-pointer text-sm font-medium text-foreground select-none"
+					>
 						<input
 							type="checkbox"
 							id="paused"
@@ -211,21 +217,32 @@
 				<div class="mt-4">
 					<label
 						class="flex cursor-pointer flex-col items-center justify-center rounded-3xl border-2 border-dashed p-8 transition-colors
-						{dragging ? 'border-primary bg-primary/10' : 'border-border/60 hover:border-primary/70 bg-transparent'}"
+						{dragging
+							? 'border-primary bg-primary/10'
+							: 'border-border/60 hover:border-primary/70 bg-transparent'}"
 					>
 						<FileUp class="size-10 text-muted-foreground/80 mb-2" />
 						{#if files && files.length > 0}
-							<span class="block w-full max-w-[200px] sm:max-w-xs text-sm font-medium text-foreground truncate text-center" title={files[0].name}>{files[0].name}</span>
-							<span class="mt-1 text-xs text-muted-foreground">{(files[0].size / 1024).toFixed(1)} KB</span>
+							<span
+								class="block w-full max-w-[200px] sm:max-w-xs text-sm font-medium text-foreground truncate text-center"
+								title={files[0].name}>{files[0].name}</span
+							>
+							<span class="mt-1 text-xs text-muted-foreground"
+								>{(files[0].size / 1024).toFixed(1)} KB</span
+							>
 						{:else}
-							<span class="text-sm text-muted-foreground text-center font-medium">Drop NZB file here or click to browse</span>
+							<span class="text-sm text-muted-foreground text-center font-medium"
+								>Drop NZB file here or click to browse</span
+							>
 							<span class="mt-1 text-xs text-muted-foreground/70">.nzb or .nzb.gz files</span>
 						{/if}
 						<input
 							type="file"
 							accept=".nzb,.nzb.gz"
 							class="hidden"
-							onchange={(e) => { files = (e.target as HTMLInputElement).files; }}
+							onchange={(e) => {
+								files = (e.target as HTMLInputElement).files;
+							}}
 						/>
 					</label>
 					<Button
@@ -257,7 +274,11 @@
 		</div>
 
 		{#if result}
-			<p class="mt-3 text-sm {result.ok ? 'text-green-600 dark:text-green-400' : 'text-destructive'} font-semibold">
+			<p
+				class="mt-3 text-sm {result.ok
+					? 'text-green-600 dark:text-green-400'
+					: 'text-destructive'} font-semibold"
+			>
 				{result.message}
 			</p>
 		{/if}

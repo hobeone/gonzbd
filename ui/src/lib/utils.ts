@@ -112,4 +112,3 @@ export function isAuthExpiredResponse(res: Response | null | undefined): boolean
 	if (res.ok && contentType.includes('text/html')) return true;
 	return false;
 }
-

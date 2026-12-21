@@ -9,10 +9,18 @@ class WarningStore {
 	#wsCleanup: (() => void) | null = null;
 	#reconnectCleanup: (() => void) | null = null;
 
-	get warnings() { return this.#warnings; }
-	get warningCount() { return this.#warnings.length; }
-	get error() { return this.#error; }
-	get toastMessage() { return this.#toastMessage; }
+	get warnings() {
+		return this.#warnings;
+	}
+	get warningCount() {
+		return this.#warnings.length;
+	}
+	get error() {
+		return this.#error;
+	}
+	get toastMessage() {
+		return this.#toastMessage;
+	}
 
 	async poll() {
 		try {

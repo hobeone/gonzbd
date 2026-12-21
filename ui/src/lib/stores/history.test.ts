@@ -78,7 +78,10 @@ describe('History Store', () => {
 		resetWSMock();
 		stopHistoryPolling();
 		// Reset singleton state — setters call poll(), so provide a mock response.
-		vi.mocked(fetchHistory).mockResolvedValue({ status: true, history: { slots: [], noofslots: 0 } } as any);
+		vi.mocked(fetchHistory).mockResolvedValue({
+			status: true,
+			history: { slots: [], noofslots: 0 }
+		} as any);
 		setHistoryPage(0);
 		setHistoryLimit(10);
 		setHistoryFailedOnly(false);
@@ -211,7 +214,11 @@ describe('History Store', () => {
 
 		expect(getHistorySearch()).toBe('my show');
 		expect(getHistoryPage()).toBe(0);
-		expect(fetchHistory).toHaveBeenCalledWith(0, 10, expect.objectContaining({ search: 'my show' }));
+		expect(fetchHistory).toHaveBeenCalledWith(
+			0,
+			10,
+			expect.objectContaining({ search: 'my show' })
+		);
 	});
 
 	// ── Job actions ──
