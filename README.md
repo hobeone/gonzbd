@@ -42,8 +42,13 @@ A high-performance automated Usenet binary downloader written in Go.
   corresponding post-processing step is skipped with a logged warning. The
   core download pipeline does not require any of these.
 
-- For the quality gates (optional for end users, required for contributors):
-  [`golangci-lint`](https://golangci-lint.run/) v2.0+.
+- For the quality gates (`./scripts/run_tests.sh`; optional for end users, required for contributors):
+  [`golangci-lint`](https://golangci-lint.run/) v2.0+,
+  [`govulncheck`](https://pkg.go.dev/golang.org/x/vuln/cmd/govulncheck),
+  [`bun`](https://bun.com/) 1.5+,
+  [`shellcheck`](https://www.shellcheck.net/),
+  [`actionlint`](https://github.com/rhysd/actionlint), and
+  [`hadolint`](https://github.com/hadolint/hadolint).
 
 ## Build
 

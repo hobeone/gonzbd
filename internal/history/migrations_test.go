@@ -322,21 +322,19 @@ ORDER BY type, name`)
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer rows.Close()
 	type object struct{ typ, name, sql string }
 	var objects []object
 	for rows.Next() {
 		var o object
 		if err := rows.Scan(&o.typ, &o.name, &o.sql); err != nil {
-			rows.Close()
 			t.Fatal(err)
 		}
 		objects = append(objects, o)
 	}
 	if err := rows.Err(); err != nil {
-		rows.Close()
 		t.Fatal(err)
 	}
-	rows.Close()
 
 	// Strip SQL line comments before collapsing whitespace. SQLite stores the
 	// CREATE statement verbatim, comments included, and 001_initial.sql carries
@@ -359,24 +357,24 @@ ORDER BY type, name`)
 		if o.typ != "table" {
 			continue
 		}
-		fks, err := db.Query(
-			`SELECT "table", "from", "to", on_delete FROM pragma_foreign_key_list(?) ORDER BY id`, o.name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for fks.Next() {
-			var target, from, to, onDelete string
-			if err := fks.Scan(&target, &from, &to, &onDelete); err != nil {
-				fks.Close()
+		func() {
+			fks, err := db.Query(
+				`SELECT "table", "from", "to", on_delete FROM pragma_foreign_key_list(?) ORDER BY id`, o.name)
+			if err != nil {
 				t.Fatal(err)
 			}
-			fmt.Fprintf(&b, "  FK %s.%s -> %s.%s ON DELETE %s\n", o.name, from, target, to, onDelete)
-		}
-		if err := fks.Err(); err != nil {
-			fks.Close()
-			t.Fatal(err)
-		}
-		fks.Close()
+			defer fks.Close()
+			for fks.Next() {
+				var target, from, to, onDelete string
+				if err := fks.Scan(&target, &from, &to, &onDelete); err != nil {
+					t.Fatal(err)
+				}
+				fmt.Fprintf(&b, "  FK %s.%s -> %s.%s ON DELETE %s\n", o.name, from, target, to, onDelete)
+			}
+			if err := fks.Err(); err != nil {
+				t.Fatal(err)
+			}
+		}()
 	}
 	got := b.String()
 

@@ -493,6 +493,13 @@ go install golang.org/x/tools/cmd/goimports@latest
 go install github.com/go-gremlins/gremlins/cmd/gremlins@latest
 # scripts/run_gremlins.sh also requires systemd-run (systemd --user session)
 # to enforce resource limits — check with: systemctl --user status
+
+# Additional tools required by scripts/run_tests.sh:
+# - govulncheck: go install golang.org/x/vuln/cmd/govulncheck@latest
+# - bun (>= 1.5.0): https://bun.com/docs/installation
+# - shellcheck: distro package (apt/dnf/brew install shellcheck)
+# - actionlint: go install github.com/rhysd/actionlint/cmd/actionlint@latest
+# - hadolint: https://github.com/hadolint/hadolint/releases
 ```
 
 ### After Editing Any `.go` File
@@ -515,6 +522,10 @@ go vet -tags=integration,uitest,crash ./...       # The 3 tagged suites still co
 go test -race ./...                   # Unit tests with the race detector
 ./scripts/run_tests.sh                # Full Go + UI suite
 golangci-lint run ./...               # Must pass (no new issues)
+shellcheck -x -P scripts ...          # Shell scripts (run automatically by run_tests.sh)
+actionlint                            # GitHub Actions workflows
+hadolint Dockerfile                   # Dockerfile lint
+(cd ui && bun audit --audit-level=high) # UI dependency audit
 ```
 
 Plus the two gates that have a runner but no automatic trigger:

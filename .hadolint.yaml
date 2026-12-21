@@ -1,0 +1,4 @@
+# Alpine packages are intentionally unpinned so image rebuilds pick up
+# distro security updates.
+ignored:
+  - DL3018

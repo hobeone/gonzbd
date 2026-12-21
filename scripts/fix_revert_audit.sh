@@ -96,17 +96,17 @@ for c in "${cands[@]}"; do
     if git -C "$WT" cat-file -e "$c^:$f" 2>/dev/null; then git -C "$WT" checkout -q "$c^" -- "$f" 2>/dev/null; else rm -f "$WT/$f"; fi
   done
 
-  if [ $nscope -eq 0 ]; then
+  if [ "$nscope" -eq 0 ]; then
     echo "$c UNGUARDED-no-tests $hastest scope:0 :: $subj" >>"$RESULTS"
     echo "[$i/$total] UNGUARDED-no-tests $c ${subj:0:52}"
     unset want scope; continue
   fi
-  scopelist="${!scope[@]}"
+  scopelist=("${!scope[@]}")
 
   if [ "$mode" = race ]; then
-    out=$(cd "$WT" && go test -race -count=10 -timeout=300s $scopelist 2>&1); rc=$?
+    out=$(cd "$WT" && go test -race -count=10 -timeout=300s "${scopelist[@]}" 2>&1); rc=$?
   else
-    out=$(cd "$WT" && go test -count=1 -timeout=180s $scopelist 2>&1); rc=$?
+    out=$(cd "$WT" && go test -count=1 -timeout=180s "${scopelist[@]}" 2>&1); rc=$?
   fi
 
   if [ $rc -eq 0 ]; then cls=UNGUARDED

@@ -89,6 +89,11 @@ ARG PAR2_VERSION=v1.5.0
 # v1.5.0 — v1.4.0 and earlier shipped prebuilt platform zips only, so a
 # downgrade below v1.5.0 needs the codeload archive path restored instead.
 ARG PAR2_SHA256=035584144d3ac3b08fb5d7d4b844f60cf97404b6469f6aed7d9b9430a25bef0e
+# DL3003: cd /tmp/par2 keeps fetch, build, and cleanup in a single layer
+# (WORKDIR would split them across layers).
+# DL4006: echo cannot meaningfully fail, so the pipeline's exit status is
+# sha256sum's own status.
+# hadolint ignore=DL3003,DL4006
 RUN mkdir /tmp/par2 \
  && curl -L -o /tmp/par2.tar.xz "https://github.com/animetosho/par2cmdline-turbo/releases/download/${PAR2_VERSION}/par2cmdline-turbo-${PAR2_VERSION#v}.tar.xz" \
  && echo "${PAR2_SHA256}  /tmp/par2.tar.xz" | sha256sum -c - \
@@ -101,6 +106,9 @@ RUN mkdir /tmp/par2 \
  && rm -rf /tmp/par2
 
 # ---- Runtime ----
+# DL3007: tracks linuxserver's rolling Alpine unrar build on purpose (matches
+# existing image policy; version/digest pinning is handled separately).
+# hadolint ignore=DL3007
 FROM ghcr.io/linuxserver/unrar:latest AS unrar
 
 FROM alpine:${ALPINE_VERSION}
@@ -159,6 +167,7 @@ EXPOSE 4289
 # just compose) get the same coverage without extra setup. Shell form (not
 # exec-array) so $GONZBD_PORT expands; busybox wget (already in the base
 # image) needs no extra package.
+# hadolint ignore=DL3025
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
   CMD wget --spider -q "http://localhost:${GONZBD_PORT}/api?mode=health&output=json" || exit 1
 

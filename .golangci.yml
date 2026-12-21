@@ -32,7 +32,8 @@ linters:
     - ireturn
     - intrange
     - iface
-    - gocritic
+    - rowserrcheck
+    - sqlclosecheck
     - sloglint
   settings:
     errcheck:

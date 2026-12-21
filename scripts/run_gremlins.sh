@@ -146,6 +146,7 @@ echo "  cgroup unit=${UNIT_NAME}.scope"
 ) &
 watchdog_pid=$!
 
+# shellcheck disable=SC2317 # invoked indirectly by trap below
 cleanup() {
     kill "$watchdog_pid" 2>/dev/null || true
 }
