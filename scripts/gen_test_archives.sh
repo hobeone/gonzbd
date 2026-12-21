@@ -48,7 +48,8 @@ dd if=/dev/urandom of="$TMPDIR/bigfile.bin" bs=1024 count=8 2>/dev/null
 echo "==> multi_new.partNN.rar"
 ( cd "$TMPDIR" && rar a -v1k "$(cd - >/dev/null && pwd)/$OUTDIR/multi_new.rar" bigfile.bin >/dev/null )
 # rar creates multi_new.part1.rar, multi_new.part2.rar, etc.
-echo "   Created: $(ls "$OUTDIR"/multi_new.part*.rar 2>/dev/null | tr '\n' ' ')"
+created_parts=("$OUTDIR"/multi_new.part*.rar)
+echo "   Created: ${created_parts[*]}"
 
 # --- Multi-volume RAR5 with two members ---
 # first.txt ends in volume 1 and second.txt spans the rest, so a damaged later

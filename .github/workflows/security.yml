@@ -25,3 +25,17 @@ jobs:
            # ci.yml, codeql.yml and release.yml do.
            go-version-file: go.mod
            go-package: ./...
+
+  bun-audit:
+    name: bun audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Audit UI dependencies
+        working-directory: ui
+        run: bun audit --audit-level=high
