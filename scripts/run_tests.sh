@@ -104,7 +104,11 @@ echo "Running golangci-lint..."
 golangci-lint run ./...
 
 echo "Running shellcheck..."
-shellcheck -x -P scripts entrypoint.sh scripts/*.sh scripts/docker-build
+# Discover tracked .sh files via git ls-files (excluding scripts/lib/*.sh,
+# which shellcheck -x -P scripts checks in the context of the scripts that
+# source them) plus extensionless shell scripts.
+mapfile -d '' SHELLCHECK_FILES < <(git ls-files -z -- '*.sh' ':!scripts/lib/*.sh')
+shellcheck -x -P scripts "${SHELLCHECK_FILES[@]}" scripts/docker-build
 
 echo "Running actionlint..."
 actionlint
@@ -118,25 +122,29 @@ go run scripts/check_test_doubles/main.go --all
 # govulncheck and bun audit statuses are captured rather than left to `set -e`,
 # and reported at the very end.
 #
-# They exit non-zero for any finding, including one in the Go standard library
-# or an upstream npm dependency. Under `set -e` that aborted the script at this
-# line, so steps 2-6 — every Go test, every UI test — never ran, and the run
-# still looked like "the suite failed on vulnerabilities". A finding must not
-# be able to hide the test results; the script still fails, it just fails after
-# reporting everything.
+# govulncheck exits non-zero for any finding (including one in the Go standard
+# library that is fixed only by upgrading the toolchain); under `set -e` that
+# used to abort the script here before steps 2-6 ran. bun audit exits non-zero
+# for findings at or above --audit-level (or on a registry/network error).
+# Capturing both ensures an audit failure cannot hide the test results; the
+# script still exits non-zero at the end after reporting everything.
 echo "Running govulncheck..."
 VULN_STATUS=0
 govulncheck ./... || VULN_STATUS=$?
 if [ "$VULN_STATUS" -ne 0 ]; then
-    echo -e "${RED}✗ govulncheck reported findings (status $VULN_STATUS) - continuing so the tests still run${NC}"
+    echo -e "${RED}✗ govulncheck failed (findings or error, status $VULN_STATUS) - continuing so the tests still run${NC}"
 fi
 echo "Running bun audit..."
 UI_AUDIT_STATUS=0
 (cd ui && bun audit --audit-level=high) || UI_AUDIT_STATUS=$?
 if [ "$UI_AUDIT_STATUS" -ne 0 ]; then
-    echo -e "${RED}✗ bun audit reported findings (status $UI_AUDIT_STATUS) - continuing so the tests still run${NC}"
+    echo -e "${RED}✗ bun audit failed (findings or registry error, status $UI_AUDIT_STATUS) - continuing so the tests still run${NC}"
 fi
-echo -e "${GREEN}✓ Static Analysis & Linters Passed${NC}"
+if [ "$VULN_STATUS" -eq 0 ] && [ "$UI_AUDIT_STATUS" -eq 0 ]; then
+    echo -e "${GREEN}✓ Static Analysis & Linters Passed${NC}"
+else
+    echo -e "${YELLOW}! Static Analysis & Linters completed with audit failures (reported at end)${NC}"
+fi
 
 # 2. Go Unit Tests (with Race Detector)
 echo -e "\n[2/7] Running Go Unit Tests (with race detector)..."
@@ -593,20 +601,27 @@ else
     echo -e "${GREEN}✓ UI E2E Tests Passed${NC}"
 fi
 
+AUDIT_EXIT=0
 if [ "$VULN_STATUS" -ne 0 ]; then
     echo -e "\n${RED}===================================================="
-    echo "TESTS PASSED, BUT govulncheck REPORTED FINDINGS"
+    echo "TESTS PASSED, BUT govulncheck FAILED (findings or error)"
     echo "Re-run 'govulncheck ./...' for the details."
     echo -e "====================================================${NC}"
-    exit "$VULN_STATUS"
+    AUDIT_EXIT=$VULN_STATUS
 fi
 
 if [ "$UI_AUDIT_STATUS" -ne 0 ]; then
     echo -e "\n${RED}===================================================="
-    echo "TESTS PASSED, BUT bun audit REPORTED FINDINGS"
+    echo "TESTS PASSED, BUT bun audit FAILED (findings or registry error)"
     echo "Re-run '(cd ui && bun audit --audit-level=high)' for the details."
     echo -e "====================================================${NC}"
-    exit "$UI_AUDIT_STATUS"
+    if [ "$AUDIT_EXIT" -eq 0 ]; then
+        AUDIT_EXIT=$UI_AUDIT_STATUS
+    fi
+fi
+
+if [ "$AUDIT_EXIT" -ne 0 ]; then
+    exit "$AUDIT_EXIT"
 fi
 
 if [ "$UI_E2E_SKIPPED" -eq 1 ]; then

@@ -89,12 +89,14 @@ ARG PAR2_VERSION=v1.5.0
 # v1.5.0 — v1.4.0 and earlier shipped prebuilt platform zips only, so a
 # downgrade below v1.5.0 needs the codeload archive path restored instead.
 ARG PAR2_SHA256=035584144d3ac3b08fb5d7d4b844f60cf97404b6469f6aed7d9b9430a25bef0e
-# hadolint ignore=DL3003
+# DL3003: cd /tmp/par2 keeps fetch, build, and cleanup in a single layer
+# (WORKDIR would split them across layers).
+# DL4006: echo cannot meaningfully fail, so the pipeline's exit status is
+# sha256sum's own status.
+# hadolint ignore=DL3003,DL4006
 RUN mkdir /tmp/par2 \
  && curl -L -o /tmp/par2.tar.xz "https://github.com/animetosho/par2cmdline-turbo/releases/download/${PAR2_VERSION}/par2cmdline-turbo-${PAR2_VERSION#v}.tar.xz" \
- && printf '%s  /tmp/par2.tar.xz\n' "${PAR2_SHA256}" > /tmp/par2.sha256 \
- && sha256sum -c /tmp/par2.sha256 \
- && rm /tmp/par2.sha256 \
+ && echo "${PAR2_SHA256}  /tmp/par2.tar.xz" | sha256sum -c - \
  && tar xJ -C /tmp/par2 --strip-components=1 -f /tmp/par2.tar.xz \
  && rm /tmp/par2.tar.xz \
  && cd /tmp/par2 \
@@ -104,6 +106,8 @@ RUN mkdir /tmp/par2 \
  && rm -rf /tmp/par2
 
 # ---- Runtime ----
+# DL3007: tracks linuxserver's rolling Alpine unrar build on purpose (matches
+# existing image policy; version/digest pinning is handled separately).
 # hadolint ignore=DL3007
 FROM ghcr.io/linuxserver/unrar:latest AS unrar
 

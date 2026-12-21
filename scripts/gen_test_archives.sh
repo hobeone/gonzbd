@@ -49,6 +49,10 @@ echo "==> multi_new.partNN.rar"
 ( cd "$TMPDIR" && rar a -v1k "$(cd - >/dev/null && pwd)/$OUTDIR/multi_new.rar" bigfile.bin >/dev/null )
 # rar creates multi_new.part1.rar, multi_new.part2.rar, etc.
 created_parts=("$OUTDIR"/multi_new.part*.rar)
+if [[ ! -e ${created_parts[0]} ]]; then
+	echo "ERROR: expected multi_new.part*.rar volumes in $OUTDIR" >&2
+	exit 1
+fi
 echo "   Created: ${created_parts[*]}"
 
 # --- Multi-volume RAR5 with two members ---
