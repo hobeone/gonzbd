@@ -1,11 +1,9 @@
 {
-  "$schema": "https://unpkg.com/knip@6/schema.json",
-  "ignore": [
-    "src/lib/components/ui/**",
-    "static/theme.js"
-  ],
-  "rules": {
-    "exports": "off",
-    "types": "off"
-  }
+	"$schema": "https://unpkg.com/knip@6/schema.json",
+	"ignore": ["src/lib/components/ui/**", "static/theme.js"],
+	"ignoreBinaries": ["lint"],
+	"rules": {
+		"exports": "off",
+		"types": "off"
+	}
 }

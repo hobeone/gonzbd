@@ -77,16 +77,19 @@ page underneath.
 
 ConfigInput/ConfigSwitch and similar child components should receive an `onupdate` callback prop rather than importing store functions directly. This keeps the data flow explicit and avoids the module-level `$state` reactivity issue.
 
-## Do not run `npx prettier --write` in `ui/`
+## Formatting & Linting in `ui/`: use `bun fmt` and `bun lint` (Bun ≥ 1.5), never `npx prettier --write`
 
-`ui/` has **no Prettier configuration and no Prettier dependency** — there is no
-`.prettierrc`, and `package.json` does not list it. `npx prettier --write .`
-therefore downloads Prettier and reformats the entire tree with its defaults,
-which do not match the style the files are written in. The result is a
-~1400-line diff that touches almost every component and hides the change you
-actually made inside it. An implementer has already lost work to this.
+`ui/` requires Bun `>=1.5.0` and uses Bun's built-in formatter and type-aware
+linter, configured in `ui/bunfig.toml`:
 
-If you need formatting, format only the file you edited and check the diff
-before staging it. Adding a `.prettierrc` would be a project-wide style
-decision, not a local convenience, and needs to be agreed rather than
-introduced as a side effect of an unrelated change.
+- **Formatting (`bun run format` / `bun run format:check`)**: formats `.svelte`,
+  `.ts`, `.js`, `.css`, `.html`, and `.json` with tabs, single quotes,
+  `printWidth = 100`, and no trailing commas. Enforced by `bun run check`.
+- **Linting (`bun run lint:ts`)**: runs `bun lint` with `typeAware = true` and a
+  `--max-warnings` ratchet. Note that `bun lint` covers `.ts`/`.js` files only;
+  `.svelte` templates are checked by `svelte-check`. Enforced by `bun run check`.
+
+Do **not** run `npx prettier --write` in `ui/` — `ui/` has no `.prettierrc` or
+Prettier dependency, so `npx prettier` falls back to Prettier's defaults (2
+spaces, double quotes, 80-char width) and conflicts with `ui/bunfig.toml`. Use
+`cd ui && bun run format` instead.
