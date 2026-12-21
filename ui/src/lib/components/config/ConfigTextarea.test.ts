@@ -27,7 +27,7 @@ describe('ConfigTextarea', () => {
 				label: 'Hosts'
 			}
 		});
-		const textarea = screen.getByRole('textbox') as HTMLTextAreaElement;
+		const textarea = screen.getByRole<HTMLTextAreaElement>('textbox');
 		expect(textarea.value).toBe('host1.com\nhost2.com');
 	});
 
@@ -62,7 +62,7 @@ describe('ConfigTextarea', () => {
 				onupdate
 			}
 		});
-		const textarea = screen.getByRole('textbox') as HTMLTextAreaElement;
+		const textarea = screen.getByRole<HTMLTextAreaElement>('textbox');
 
 		// Simulate typing new content.
 		await fireEvent.input(textarea, { target: { value: 'new.com\nextra.com' } });
@@ -83,7 +83,7 @@ describe('ConfigTextarea', () => {
 				onupdate
 			}
 		});
-		const textarea = screen.getByRole('textbox') as HTMLTextAreaElement;
+		const textarea = screen.getByRole<HTMLTextAreaElement>('textbox');
 
 		// Type the same value.
 		await fireEvent.input(textarea, { target: { value: 'a\nb' } });
@@ -103,7 +103,7 @@ describe('ConfigTextarea', () => {
 				onupdate
 			}
 		});
-		const textarea = screen.getByRole('textbox') as HTMLTextAreaElement;
+		const textarea = screen.getByRole<HTMLTextAreaElement>('textbox');
 
 		await fireEvent.input(textarea, { target: { value: 'a\n\n  \nb' } });
 		await fireEvent.blur(textarea);
@@ -122,7 +122,7 @@ describe('ConfigTextarea', () => {
 				onupdate
 			}
 		});
-		const textarea = screen.getByRole('textbox') as HTMLTextAreaElement;
+		const textarea = screen.getByRole<HTMLTextAreaElement>('textbox');
 
 		await fireEvent.input(textarea, { target: { value: 'typed' } });
 
@@ -138,7 +138,7 @@ describe('ConfigTextarea', () => {
 		render(ConfigTextarea, {
 			props: { section: 'misc', keyword: 'test', value: [], label: 'Empty' }
 		});
-		const textarea = screen.getByRole('textbox') as HTMLTextAreaElement;
+		const textarea = screen.getByRole<HTMLTextAreaElement>('textbox');
 		expect(textarea.value).toBe('');
 	});
 });

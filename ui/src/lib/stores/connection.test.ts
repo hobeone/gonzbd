@@ -9,12 +9,14 @@ const mockLocation = {
 	reload: vi.fn()
 };
 
-const originalLocation = window.location;
-delete (window as any).location;
-window.location = mockLocation as any;
+Object.defineProperty(window, 'location', {
+	value: mockLocation,
+	writable: true,
+	configurable: true
+});
 
 // Stub fetch
-const mockFetch = vi.fn();
+const mockFetch = vi.fn<typeof fetch>();
 vi.stubGlobal('fetch', mockFetch);
 
 // Import the store under test
@@ -137,8 +139,8 @@ describe('ConnectionStore', () => {
 		expect(mockFetch).toHaveBeenCalledTimes(1);
 		const [probeUrl, probeOpts] = mockFetch.mock.calls[0];
 		expect(probeUrl).toBe('/api?mode=version&output=json');
-		expect(probeOpts.redirect).toBe('manual');
-		expect(new Headers(probeOpts.headers).get('Accept')).toBe('application/json');
+		expect(probeOpts?.redirect).toBe('manual');
+		expect(new Headers(probeOpts?.headers).get('Accept')).toBe('application/json');
 
 		// Still disconnected, so next probe should be scheduled (with exponential backoff)
 		expect(isConnected()).toBe(false);
@@ -153,7 +155,7 @@ describe('ConnectionStore', () => {
 			status: 200,
 			type: 'basic',
 			url: 'http://localhost/api?mode=version&output=json'
-		});
+		} as Response);
 
 		const callback = vi.fn();
 		onReconnected(callback);
@@ -173,7 +175,7 @@ describe('ConnectionStore', () => {
 			ok: false,
 			status: 0,
 			type: 'opaqueredirect'
-		});
+		} as Response);
 
 		const authCb = vi.fn();
 		const unsub = onAuthExpired(authCb);
@@ -202,7 +204,7 @@ describe('ConnectionStore', () => {
 			ok: false,
 			status: 401,
 			type: 'basic'
-		});
+		} as Response);
 
 		reportDisconnect('socket closed');
 		await vi.runOnlyPendingTimersAsync();
@@ -278,7 +280,7 @@ describe('ConnectionStore', () => {
 		mockFetch.mockResolvedValue({
 			ok: true,
 			url: 'http://localhost/api?mode=version&output=json'
-		});
+		} as Response);
 
 		reportDisconnect('socket closed');
 		expect(getNextRetryAt()).not.toBeNull();

@@ -17,10 +17,10 @@ vi.mock('./connection.svelte', async () => {
 	return createConnectionMock();
 });
 
-import { capturedWSHandlers, capturedWSHandler, resetWSMock } from './testing/wsMock.js';
+import { capturedWSHandler, resetWSMock } from './testing/wsMock.js';
+import type { QueueResponse } from '#lib/types.js';
 
 import {
-	getQueue,
 	getQueueSlots,
 	getQueuePage,
 	getQueueLimit,
@@ -35,7 +35,6 @@ import {
 	stopPolling,
 	refreshQueue,
 	getSpeedBytesPerSec,
-	getSpeedHistory,
 	getTotalRemainingBytes,
 	pauseAll,
 	resumeAll,
@@ -60,7 +59,7 @@ function mockQueueOk(slots = mockSlots) {
 			speed: '1.0 M',
 			timeleft: '00:10:00'
 		}
-	} as any);
+	} as unknown as QueueResponse);
 }
 
 describe('Queue Store', () => {
@@ -73,7 +72,7 @@ describe('Queue Store', () => {
 		vi.mocked(fetchQueue).mockResolvedValue({
 			status: true,
 			queue: { slots: [], noofslots: 0, paused: false }
-		} as any);
+		} as unknown as QueueResponse);
 		setQueuePage(0);
 		setQueueLimit(10);
 		setQueueSearch('');
@@ -202,7 +201,7 @@ describe('Queue Store', () => {
 			({
 				status: true,
 				queue: { slots: [], noofslots: 0, paused, speed: '0', timeleft: '0:00:00' }
-			}) as any;
+			}) as unknown as QueueResponse;
 		let releaseFirst!: () => void;
 		vi.mocked(fetchQueue)
 			.mockImplementationOnce(
@@ -230,7 +229,7 @@ describe('Queue Store', () => {
 		vi.mocked(fetchQueue).mockResolvedValue({
 			status: true,
 			queue: { slots: [], noofslots: 0, paused: true, speed: '0', timeleft: '0:00:00' }
-		} as any);
+		} as unknown as QueueResponse);
 
 		await pauseAll();
 
@@ -331,7 +330,7 @@ describe('Queue Store', () => {
 		vi.mocked(fetchQueue).mockResolvedValue({
 			status: true,
 			queue: { slots: [], noofslots: 0, paused: true }
-		} as any);
+		} as unknown as QueueResponse);
 		startPolling();
 		await vi.advanceTimersByTimeAsync(0);
 
@@ -348,7 +347,7 @@ describe('Queue Store', () => {
 
 		// Make the next fetch hang so we can assert the optimistic update
 		// happened *before* the refetch resolved.
-		let resolveFetch: (v: any) => void = () => {};
+		let resolveFetch: (v: QueueResponse) => void = () => {};
 		vi.mocked(fetchQueue).mockReturnValue(
 			new Promise((r) => {
 				resolveFetch = r;
@@ -356,7 +355,7 @@ describe('Queue Store', () => {
 		);
 
 		expect(capturedWSHandler).not.toBeNull();
-		capturedWSHandler!({ event: 'job_finalized', nzo_id: 'nzo_1' });
+		capturedWSHandler({ event: 'job_finalized', nzo_id: 'nzo_1' });
 
 		// Slot was dropped synchronously, even though refetch is still pending.
 		expect(getQueueSlots()).toHaveLength(1);
@@ -371,7 +370,7 @@ describe('Queue Store', () => {
 				noofslots: 1,
 				paused: false
 			}
-		});
+		} as unknown as QueueResponse);
 		await vi.advanceTimersByTimeAsync(0);
 	});
 
@@ -382,7 +381,7 @@ describe('Queue Store', () => {
 		vi.clearAllMocks();
 		mockQueueOk();
 
-		capturedWSHandler!({ event: 'job_finalized', nzo_id: 'nzo_1' });
+		capturedWSHandler({ event: 'job_finalized', nzo_id: 'nzo_1' });
 		await vi.advanceTimersByTimeAsync(0);
 
 		expect(fetchQueue).toHaveBeenCalledTimes(1);
@@ -396,7 +395,7 @@ describe('Queue Store', () => {
 		vi.clearAllMocks();
 		mockQueueOk();
 
-		capturedWSHandler!({ event: 'job_finalized', nzo_id: 'nzo_does_not_exist' });
+		capturedWSHandler({ event: 'job_finalized', nzo_id: 'nzo_does_not_exist' });
 
 		// Slots unchanged synchronously (same length, same ids).
 		expect(getQueueSlots()).toHaveLength(slotsBefore.length);

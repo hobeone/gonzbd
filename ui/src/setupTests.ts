@@ -1,5 +1,4 @@
 import '@testing-library/jest-dom/vitest';
-import { afterEach } from 'vitest';
 
 // happy-dom implements HTMLDialogElement but not the top-layer behaviour of
 // showModal()/close(), so both are no-ops that never flip the `open` property.

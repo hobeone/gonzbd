@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/svelte';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import type { QueueSlot } from '#lib/types.js';
 import StatusBar from './StatusBar.svelte';
 import {
 	getSpeedBytesPerSec,
@@ -49,14 +50,14 @@ describe('StatusBar', () => {
 		vi.mocked(getSpeedLimitBytesPerSec).mockReturnValue(0);
 		vi.mocked(getBandwidthMaxBytesPerSec).mockReturnValue(10 * 1024 * 1024);
 		vi.mocked(getBandwidthPerc).mockReturnValue(100);
-		vi.mocked(setBandwidthPerc).mockResolvedValue(undefined as any);
+		vi.mocked(setBandwidthPerc).mockResolvedValue(undefined);
 		vi.mocked(formatSpeed).mockReturnValue('1.0 MB/s');
 		vi.mocked(formatSize).mockReturnValue('100.0 MB');
 		vi.mocked(getQueueSlots).mockReturnValue([
 			{ nzo_id: '1' },
 			{ nzo_id: '2' },
 			{ nzo_id: '3' }
-		] as any);
+		] as unknown as QueueSlot[]);
 		vi.mocked(isPaused).mockReturnValue(false);
 	});
 
@@ -71,7 +72,7 @@ describe('StatusBar', () => {
 	});
 
 	it('displays singular for 1 item', () => {
-		vi.mocked(getQueueSlots).mockReturnValue([{ nzo_id: '1' }] as any);
+		vi.mocked(getQueueSlots).mockReturnValue([{ nzo_id: '1' }] as unknown as QueueSlot[]);
 		render(StatusBar);
 		expect(screen.getByText('1 item')).toBeInTheDocument();
 	});

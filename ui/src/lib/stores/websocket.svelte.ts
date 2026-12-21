@@ -45,8 +45,9 @@ class WebSocketStore {
 		};
 
 		this.#socket.onmessage = (event) => {
+			if (typeof event.data !== 'string') return;
 			try {
-				const data: WSEvent = JSON.parse(event.data);
+				const data = JSON.parse(event.data) as WSEvent;
 				this.#handlers.forEach((h) => h(data));
 			} catch (e) {
 				console.error('Failed to parse WS event:', e);

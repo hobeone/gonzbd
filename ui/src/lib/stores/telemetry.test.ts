@@ -5,10 +5,13 @@ vi.mock('#lib/api.js', () => ({
 	postAction: vi.fn()
 }));
 
-let capturedWSHandler: ((event: any) => void) | null = null;
+import type { ServerSnapshot } from '#lib/types.js';
+import type { WSEvent } from './websocket.svelte';
+
+let capturedWSHandler: ((event: WSEvent) => void) | null = null;
 const unsubscribeMock = vi.fn();
 vi.mock('./websocket.svelte', () => ({
-	subscribeWS: vi.fn((handler: (event: any) => void) => {
+	subscribeWS: vi.fn((handler: (event: WSEvent) => void) => {
 		capturedWSHandler = handler;
 		return unsubscribeMock;
 	})
@@ -72,8 +75,8 @@ describe('Telemetry Store', () => {
 				{
 					name: 'Server1',
 					active: true,
-					connections: [{ id: 1, active: true, article: 'art1' }]
-				}
+					connections: [{ index: 1, active: true, article: 'art1' }]
+				} as unknown as ServerSnapshot
 			]
 		});
 

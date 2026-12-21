@@ -133,7 +133,8 @@ describe('DownloadsSection', () => {
 
 		cases.forEach(({ keyword, inputId, newValue, isSwitch }) => {
 			it(`fires section="downloads" keyword="${keyword}" on change`, async () => {
-				const onFieldUpdate = vi.fn();
+				const onFieldUpdate =
+					vi.fn<(section: string, keyword: string, value: string | number | boolean) => void>();
 				const { container } = render(DownloadsSection, { configData: mockConfig, onFieldUpdate });
 
 				const el = container.querySelector(`#${inputId}`) as HTMLElement;

@@ -1,7 +1,8 @@
 import { render, screen, fireEvent, within } from '@testing-library/svelte';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import QueueRow from './QueueRow.svelte';
-import type { QueueSlot } from '#lib/types.js';
+import type { QueueResponse, QueueSlot } from '#lib/types.js';
+import type { WSEvent } from '#lib/stores/websocket.svelte.js';
 import { formatSize } from '#lib/utils.js';
 
 vi.mock('#lib/stores/queue.svelte.js', () => ({
@@ -20,9 +21,9 @@ vi.mock('#lib/stores/warnings.svelte.js', () => ({
 
 // Captures the handler passed to subscribeWS so tests can simulate
 // queue_updated events that drive drawer refreshes.
-let capturedWSHandler: ((event: any) => void) | null = null;
+let capturedWSHandler: ((event: WSEvent) => void) | null = null;
 vi.mock('#lib/stores/websocket.svelte.js', () => ({
-	subscribeWS: vi.fn((handler: (event: any) => void) => {
+	subscribeWS: vi.fn((handler: (event: WSEvent) => void) => {
 		capturedWSHandler = handler;
 		return () => {
 			capturedWSHandler = null;
@@ -250,7 +251,7 @@ describe('QueueRow', () => {
 					}
 				]
 			}
-		} as any);
+		} as unknown as QueueResponse);
 
 		// Capture any console.error from Svelte; if the keyed-each
 		// machinery throws a duplicate-key error in dev mode it lands
@@ -317,7 +318,7 @@ describe('QueueRow', () => {
 			vi.mocked(fetchQueueJobDetail).mockResolvedValue({
 				status: true,
 				queue: { slots: [{ ...baseSlot, files: initialFiles }] }
-			} as any);
+			} as unknown as QueueResponse);
 
 			const { container } = render(QueueRow, { slot: baseSlot, onremove: () => {} });
 
@@ -361,7 +362,7 @@ describe('QueueRow', () => {
 						}
 					]
 				}
-			} as any);
+			} as unknown as QueueResponse);
 
 			// Fire a burst of queue_updated events — the throttle must
 			// coalesce them into one trailing fetch after 2 s.
@@ -430,7 +431,7 @@ describe('QueueRow', () => {
 						}
 					]
 				}
-			} as any);
+			} as unknown as QueueResponse);
 
 			const { container, rerender } = render(QueueRow, {
 				slot: baseSlot,
@@ -494,7 +495,7 @@ describe('QueueRow', () => {
 						}
 					]
 				}
-			} as any);
+			} as unknown as QueueResponse);
 
 			const { container } = render(QueueRow, { slot: baseSlot, onremove: () => {} });
 			const row = container.querySelector('tr[class*="cursor-pointer"]') as HTMLElement;
@@ -535,7 +536,7 @@ describe('QueueRow', () => {
 						}
 					]
 				}
-			} as any);
+			} as unknown as QueueResponse);
 
 			capturedWSHandler!({ event: 'queue_updated' });
 			await vi.advanceTimersByTimeAsync(2500);
@@ -615,7 +616,7 @@ describe('QueueRow', () => {
 			vi.mocked(fetchQueueJobDetail).mockResolvedValue({
 				status: true,
 				queue: { slots: [{ ...baseSlot, files }] }
-			} as any);
+			} as unknown as QueueResponse);
 
 		const openDrawer = async () => {
 			const { container } = render(QueueRow, { slot: baseSlot, onremove: () => {} });
@@ -689,7 +690,7 @@ describe('QueueRow', () => {
 			vi.mocked(fetchQueueJobDetail).mockResolvedValue({
 				status: true,
 				queue: { slots: [slot] }
-			} as any);
+			} as unknown as QueueResponse);
 			const { container } = render(QueueRow, { slot, onremove: () => {} });
 			const row = container.querySelector('tr[class*="cursor-pointer"]') as HTMLElement;
 			await fireEvent.click(row);
@@ -859,7 +860,7 @@ describe('QueueRow', () => {
 			vi.mocked(fetchQueueJobDetail).mockResolvedValue({
 				status: true,
 				queue: { slots: [{ ...baseSlot, files }] }
-			} as any);
+			} as unknown as QueueResponse);
 			const view = render(QueueRow, { slot: baseSlot, onremove: () => {} });
 			const row = view.container.querySelector('tr[class*="cursor-pointer"]') as HTMLElement;
 			await fireEvent.click(row);
@@ -904,7 +905,7 @@ describe('QueueRow', () => {
 							}
 						]
 					}
-				} as any);
+				} as unknown as QueueResponse);
 				capturedWSHandler!({ event: 'queue_updated' });
 				await vi.advanceTimersByTimeAsync(2500);
 				await vi.waitFor(() => expect(screen.queryByLabelText('not yet verified')).toBeNull());

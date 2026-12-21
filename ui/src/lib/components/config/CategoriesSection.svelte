@@ -45,7 +45,7 @@
 				</thead>
 				<tbody class="divide-y">
 					{#each configData.categories as cat (cat.name)}
-						{@const stages = ppStages(cat.pp)}
+						{const stages = $derived(ppStages(cat.pp))}
 						<tr>
 							<td class="px-4 py-3 font-medium">{cat.name}</td>
 							<td class="px-4 py-3 text-gray-600 dark:text-gray-400">{cat.dir || '(default)'}</td>

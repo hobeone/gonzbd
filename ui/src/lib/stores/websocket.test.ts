@@ -147,6 +147,7 @@ describe('websocket store', () => {
 	});
 
 	it('error triggers close', async () => {
+		const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 		const { subscribeWS } = await import('./websocket.svelte');
 		const handler = vi.fn();
 
@@ -159,11 +160,14 @@ describe('websocket store', () => {
 			ws.onerror(new Event('error'));
 		}
 		expect(ws.readyState).toBe(3); // closed
+		expect(errorSpy).toHaveBeenCalledTimes(1);
 
+		errorSpy.mockRestore();
 		unsub();
 	});
 
 	it('ignores invalid JSON messages', async () => {
+		const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 		const { subscribeWS } = await import('./websocket.svelte');
 		const handler = vi.fn();
 
@@ -176,7 +180,9 @@ describe('websocket store', () => {
 			ws.onmessage(new MessageEvent('message', { data: 'not-json{' }));
 		}
 		expect(handler).not.toHaveBeenCalled();
+		expect(errorSpy).toHaveBeenCalledTimes(1);
 
+		errorSpy.mockRestore();
 		unsub();
 	});
 

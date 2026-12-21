@@ -423,7 +423,7 @@
 						</span>
 					</div>
 					{#if serverConfigByName[server.name]}
-						{@const sc = serverConfigByName[server.name]}
+						{const sc = $derived(serverConfigByName[server.name])}
 						<dl
 							class="mt-3 grid grid-cols-[110px_1fr] gap-x-4 gap-y-1 text-xs sm:grid-cols-[110px_1fr_110px_1fr]"
 						>
@@ -482,7 +482,7 @@
 							{/if}
 						</button>
 						{#if connectionResults[server.name]}
-							{@const result = connectionResults[server.name]}
+							{const result = $derived(connectionResults[server.name])}
 							{#if result.ok}
 								<span
 									class="inline-flex items-center gap-1.5 text-xs text-green-600 bg-green-50 px-2.5 py-0.5 rounded-full border border-green-200"

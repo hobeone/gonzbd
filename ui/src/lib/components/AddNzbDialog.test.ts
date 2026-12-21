@@ -35,7 +35,7 @@ describe('AddNzbDialog', () => {
 
 	it('renders category select with default *', () => {
 		render(AddNzbDialog, { props: { open: true } });
-		const select = screen.getByLabelText('Category') as HTMLSelectElement;
+		const select = screen.getByLabelText<HTMLSelectElement>('Category');
 		expect(select).toBeInTheDocument();
 		expect(select.value).toBe('*');
 	});
@@ -60,14 +60,14 @@ describe('AddNzbDialog', () => {
 
 	it('renders priority select with default -100 (Default)', () => {
 		render(AddNzbDialog, { props: { open: true } });
-		const prioritySelect = screen.getByLabelText('Priority') as HTMLSelectElement;
+		const prioritySelect = screen.getByLabelText<HTMLSelectElement>('Priority');
 		expect(prioritySelect).toBeInTheDocument();
 		expect(prioritySelect.value).toBe('-100');
 	});
 
 	it('renders Add Paused checkbox with default unchecked', () => {
 		render(AddNzbDialog, { props: { open: true } });
-		const pausedCheckbox = screen.getByLabelText('Add Paused') as HTMLInputElement;
+		const pausedCheckbox = screen.getByLabelText<HTMLInputElement>('Add Paused');
 		expect(pausedCheckbox).toBeInTheDocument();
 		expect(pausedCheckbox.checked).toBe(false);
 	});
@@ -76,8 +76,8 @@ describe('AddNzbDialog', () => {
 		const { fireEvent } = await import('@testing-library/svelte');
 		render(AddNzbDialog, { props: { open: true } });
 
-		const prioritySelect = screen.getByLabelText('Priority') as HTMLSelectElement;
-		const pausedCheckbox = screen.getByLabelText('Add Paused') as HTMLInputElement;
+		const prioritySelect = screen.getByLabelText<HTMLSelectElement>('Priority');
+		const pausedCheckbox = screen.getByLabelText<HTMLInputElement>('Add Paused');
 
 		// Select Paused (-2) in Priority select
 		await fireEvent.change(prioritySelect, { target: { value: '-2' } });

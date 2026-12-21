@@ -122,7 +122,7 @@ describe('warnings store', () => {
 
 			// Simulate a WS event.
 			vi.mocked(fetchWarnings).mockResolvedValue({ status: true, warnings: ['new'] });
-			capturedWSHandler!({ event: 'warnings_updated' });
+			capturedWSHandler({ event: 'warnings_updated' });
 			await vi.advanceTimersByTimeAsync(0);
 			expect(fetchWarnings).toHaveBeenCalledTimes(2);
 			expect(getWarnings()).toEqual(['new']);
@@ -176,7 +176,7 @@ describe('warnings store', () => {
 
 			// Simulate WS reconnect triggering a re-poll.
 			vi.mocked(fetchWarnings).mockResolvedValueOnce({ status: true, warnings: [] });
-			capturedWSHandler!({ event: 'warnings_updated' });
+			capturedWSHandler({ event: 'warnings_updated' });
 			await vi.advanceTimersByTimeAsync(0);
 			expect(getWarningsError()).toBeNull();
 		});
@@ -208,7 +208,7 @@ describe('warnings store', () => {
 				status: true,
 				warnings: ['old warning', 'new warning']
 			});
-			capturedWSHandler!({ event: 'warnings_updated' });
+			capturedWSHandler({ event: 'warnings_updated' });
 			await vi.advanceTimersByTimeAsync(0);
 
 			expect(getToastMessage()).toBe('new warning');
@@ -226,7 +226,7 @@ describe('warnings store', () => {
 				status: true,
 				warnings: ['w1', 'w2']
 			});
-			capturedWSHandler!({ event: 'warnings_updated' });
+			capturedWSHandler({ event: 'warnings_updated' });
 			await vi.advanceTimersByTimeAsync(0);
 			expect(getToastMessage()).toBe('w2');
 
