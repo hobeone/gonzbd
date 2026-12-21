@@ -86,7 +86,7 @@ class QueueStore extends BasePollStore {
 
 	handleWSEvent(event: WSEvent) {
 		if (event.event === 'queue_updated') {
-			this.poll();
+			void this.poll();
 		} else if (event.event === 'job_finalized') {
 			this.#handleJobFinalized(event.nzo_id);
 		}
@@ -104,7 +104,7 @@ class QueueStore extends BasePollStore {
 				setTotalRemainingBytes(totalRemaining);
 			}
 		}
-		this.poll();
+		void this.poll();
 	}
 
 	// pauseAll and resumeAll toggle the global pause and then re-poll rather

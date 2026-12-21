@@ -51,14 +51,14 @@ class HistoryStore extends BasePollStore {
 
 	handleWSEvent(event: WSEvent) {
 		if (event.event === 'history_updated' || event.event === 'job_finalized') {
-			this.poll();
+			void this.poll();
 		}
 	}
 
 	setFailedOnly(failed: boolean) {
 		this.#showFailedOnly = failed;
 		this.currentPageState = 0;
-		this.poll();
+		void this.poll();
 	}
 
 	async deleteItem(nzoId: string, deleteFiles = false) {

@@ -43,17 +43,19 @@ class WarningStore {
 	start() {
 		if (this.#wsCleanup) return;
 		// Initial fetch on page load.
-		this.poll();
+		void this.poll();
 
 		// React to WS events instead of polling on a timer.
 		this.#wsCleanup = subscribeWS((event) => {
 			if (event.event === 'warnings_updated') {
-				this.poll();
+				void this.poll();
 			}
 		});
 
 		// When ConnectionStore detects reconnection, refetch immediately.
-		this.#reconnectCleanup = onReconnected(() => this.poll());
+		this.#reconnectCleanup = onReconnected(() => {
+			void this.poll();
+		});
 	}
 
 	stop() {

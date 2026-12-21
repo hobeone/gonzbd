@@ -17,10 +17,12 @@ export abstract class BasePollStore {
 	start() {
 		if (this.pollingState) return;
 		this.pollingState = true;
-		this.poll();
+		void this.poll();
 
 		this.wsCleanup = subscribeWS((event) => this.handleWSEvent(event));
-		this.reconnectCleanup = onReconnected(() => this.poll());
+		this.reconnectCleanup = onReconnected(() => {
+			void this.poll();
+		});
 	}
 
 	stop() {
@@ -37,18 +39,18 @@ export abstract class BasePollStore {
 
 	setPage(page: number) {
 		this.currentPageState = page;
-		this.poll();
+		void this.poll();
 	}
 
 	setLimit(limit: number) {
 		this.pageLimitState = limit;
 		this.currentPageState = 0;
-		this.poll();
+		void this.poll();
 	}
 
 	setSearch(search: string) {
 		this.searchTextState = search;
 		this.currentPageState = 0;
-		this.poll();
+		void this.poll();
 	}
 }
