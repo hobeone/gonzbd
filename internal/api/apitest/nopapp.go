@@ -114,8 +114,10 @@ func (n NopApp) Speed() float64 { return n.SpeedVal }
 func (n NopApp) AddJob(ctx context.Context, j *job.Job, hdr dispatch.Header, rawNZB []byte, force bool) error { //nocover: test double stub
 	if n.Dispatcher != nil {
 		for _, row := range n.Dispatcher.List() {
-			if (hdr.Filename != "" && (row.Header.Filename == hdr.Filename || row.Header.Name == hdr.Filename)) ||
-				(hdr.Name != "" && (row.Header.Name == hdr.Name || row.Header.Filename == hdr.Name)) {
+			if row.View.Outcome == job.OutcomeFailed || row.View.Outcome == job.OutcomeUnrecoverable {
+				continue
+			}
+			if hdr.MD5 != "" && row.Header.MD5 == hdr.MD5 {
 				if force {
 					hdr.DuplicateReason = "Duplicate NZB (Forced)"
 				} else {
