@@ -333,6 +333,10 @@ type Application struct {
 	// discipline as syncFile.
 	writeFaultRoutedHook func(j *job.Job)
 
+	// dupAfterHistorySearchHook, when non-nil, runs in detectDuplicateNZB
+	// after the history search completes and before scanning the queue snapshot.
+	dupAfterHistorySearchHook func()
+
 	shutdownStepTimeout time.Duration
 	closeHandlesTimeout time.Duration
 	metricsPushInterval time.Duration
@@ -657,34 +661,66 @@ func (app *Application) Speed() float64 {
 	return app.downloaderStats.Speed()
 }
 
-// detectDuplicateNZB checks whether job's MD5 or filename already exists in
-// the active queue, history DB, or the admin/nzb/ backup directory. Returns
-// whether it's a duplicate and the DuplicateReason string AddJob should attach to
-// the job (empty if not a duplicate). Split out of AddJob to isolate the
-// duplicate-detection branching from queue insertion (OPT-9).
-func (app *Application) detectDuplicateNZB(ctx context.Context, md5, filename string, force bool, nzbDir string) (isDuplicate bool, duplicateReason string) {
+// detectDuplicateNZB checks whether the job's MD5 already exists in the
+// active queue (excluding OutcomeFailed/OutcomeUnrecoverable attempts and
+// settled rows whose own ID already has a Failed history entry) or in a
+// non-Failed entry in the history DB. Originals still in post-processing
+// count as active until they settle and are filed Failed. filename is used
+// only for logging.
+//
+// Accepted window: while an automatic held-volume par2 retry is running
+// verifyRetry before re-registering, the job's only record is its Failed
+// history entry, so an identical NZB added in that window downloads in a
+// separate directory.
+//
+// Returns whether it's a duplicate and the DuplicateReason string AddJob should
+// attach to the job (empty if not a duplicate). Split out of AddJob to isolate
+// the duplicate-detection branching from queue insertion (OPT-9).
+func (app *Application) detectDuplicateNZB(ctx context.Context, md5, filename string, force bool) (isDuplicate bool, duplicateReason string) {
 	dupReason := ""
+	// Snapshot before the history search: the finalizer files history first
+	// and removes the queue row second, so this order cannot miss a finishing
+	// job.
+	var rows []dispatch.Row
 	if md5 != "" {
-		for _, row := range app.dispatcher.List() {
+		rows = app.dispatcher.List()
+	}
+	var failedHistoryIDs map[string]bool
+	if app.historyRepo != nil && md5 != "" {
+		results, err := app.historyRepo.Search(ctx, history.SearchOptions{MD5Sum: md5})
+		if err != nil {
+			app.log.Warn("duplicate probe: history search failed", "md5", md5, "err", err)
+		} else {
+			for _, entry := range results {
+				if entry.Status == string(constants.StatusFailed) {
+					if failedHistoryIDs == nil {
+						failedHistoryIDs = make(map[string]bool)
+					}
+					failedHistoryIDs[entry.NzoID] = true
+					continue
+				}
+				isDuplicate = true
+				dupReason = fmt.Sprintf("found in history DB (MD5: %q)", entry.NzoID)
+				break
+			}
+		}
+	}
+	if app.dupAfterHistorySearchHook != nil {
+		app.dupAfterHistorySearchHook()
+	}
+	if !isDuplicate && md5 != "" {
+		for _, row := range rows {
+			if row.View.Outcome == job.OutcomeFailed || row.View.Outcome == job.OutcomeUnrecoverable {
+				continue
+			}
+			if row.View.Outcome.IsSettled() && failedHistoryIDs[row.ID] {
+				continue
+			}
 			if row.Header.MD5 != "" && row.Header.MD5 == md5 {
 				isDuplicate = true
 				dupReason = "found in active queue (MD5)"
 				break
 			}
-		}
-	}
-	if !isDuplicate && app.historyRepo != nil && md5 != "" {
-		results, err := app.historyRepo.Search(ctx, history.SearchOptions{MD5Sum: md5})
-		if err == nil && len(results) > 0 {
-			isDuplicate = true
-			dupReason = fmt.Sprintf("found in history DB (MD5: %q)", results[0].NzoID)
-		}
-	}
-	if !isDuplicate && filename != "" {
-		base := filepath.Base(filename)
-		if _, err := os.Stat(filepath.Join(nzbDir, base+".gz")); err == nil {
-			isDuplicate = true
-			dupReason = "found in admin/nzb/ backup dir (filename)"
 		}
 	}
 	if !isDuplicate {
@@ -720,7 +756,7 @@ func (app *Application) AddJob(ctx context.Context, j *job.Job, hdr dispatch.Hea
 		return fmt.Errorf("app: mkdir admin nzb: %w", err)
 	}
 
-	isDuplicate, dupReason := app.detectDuplicateNZB(ctx, hdr.MD5, hdr.Filename, force, nzbDir)
+	isDuplicate, dupReason := app.detectDuplicateNZB(ctx, hdr.MD5, hdr.Filename, force)
 	if isDuplicate {
 		if !force {
 			_ = j.SetIntent(job.IntentPause) //nolint:errcheck // IntentPause is declared, and a cancel latched first rightly wins over this pause
@@ -2578,6 +2614,7 @@ func (app *Application) enqueuePostProc(j *job.Job, hdr dispatch.Header, failMsg
 			Job:                  j,
 			Filename:             hdr.Filename,
 			NZBBackup:            hdr.NZBBackup,
+			MD5:                  hdr.MD5,
 			Category:             hdr.Category,
 			Password:             hdr.Password,
 			MetaPasswords:        readNZBMetaPasswords(gen.AdminDir, hdr.NZBBackup),

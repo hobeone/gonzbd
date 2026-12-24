@@ -3,14 +3,13 @@ package app
 import (
 	"context"
 	"log/slog"
-	"os"
-	"path/filepath"
 	"slices"
 	"testing"
 	"time"
 
 	"github.com/hobeone/gonzbd/internal/config"
 	"github.com/hobeone/gonzbd/internal/dispatch"
+	"github.com/hobeone/gonzbd/internal/history"
 	"github.com/hobeone/gonzbd/internal/job"
 	"github.com/hobeone/gonzbd/internal/nzb"
 	"github.com/hobeone/gonzbd/internal/types"
@@ -342,10 +341,8 @@ func TestDetectDuplicateNZB(t *testing.T) {
 	restoreQueue(t, a)
 	defer a.Shutdown()
 
-	nzbDir := t.TempDir()
-
 	t.Run("not a duplicate", func(t *testing.T) {
-		isDup, warning := a.detectDuplicateNZB(t.Context(), "no-match-md5", "no-match.nzb", false, nzbDir)
+		isDup, warning := a.detectDuplicateNZB(t.Context(), "no-match-md5", "no-match.nzb", false)
 		if isDup {
 			t.Errorf("isDuplicate = true, want false")
 		}
@@ -360,7 +357,7 @@ func TestDetectDuplicateNZB(t *testing.T) {
 			t.Fatalf("dispatcher.Add: %v", err)
 		}
 
-		isDup, warning := a.detectDuplicateNZB(t.Context(), "dup-md5-queue", "other.nzb", false, nzbDir)
+		isDup, warning := a.detectDuplicateNZB(t.Context(), "dup-md5-queue", "other.nzb", false)
 		if !isDup {
 			t.Fatalf("isDuplicate = false, want true")
 		}
@@ -375,7 +372,7 @@ func TestDetectDuplicateNZB(t *testing.T) {
 			t.Fatalf("dispatcher.Add: %v", err)
 		}
 
-		isDup, warning := a.detectDuplicateNZB(t.Context(), "dup-md5-forced", "other.nzb", true, nzbDir)
+		isDup, warning := a.detectDuplicateNZB(t.Context(), "dup-md5-forced", "other.nzb", true)
 		if !isDup {
 			t.Fatalf("isDuplicate = false, want true")
 		}
@@ -384,30 +381,82 @@ func TestDetectDuplicateNZB(t *testing.T) {
 		}
 	})
 
-	t.Run("duplicate via gzipped backup file", func(t *testing.T) {
-		if err := os.WriteFile(filepath.Join(nzbDir, "backed-up.nzb.gz"), []byte("x"), 0o600); err != nil {
-			t.Fatalf("write backup fixture: %v", err)
+	t.Run("failed queue row with same MD5 is not a duplicate", func(t *testing.T) {
+		existing, hdr := newBareJob(t, a, "existing-failed-queue", "dup-md5-failed-queue")
+		if err := a.Dispatcher().Add(context.Background(), existing, hdr); err != nil {
+			t.Fatalf("dispatcher.Add: %v", err)
+		}
+		if err := existing.BeginAttempt(time.Now()); err != nil {
+			t.Fatalf("existing.BeginAttempt: %v", err)
+		}
+		if _, err := existing.Finish(job.OutcomeFailed, time.Now()); err != nil {
+			t.Fatalf("existing.Finish(OutcomeFailed): %v", err)
 		}
 
-		isDup, warning := a.detectDuplicateNZB(t.Context(), "unrelated-md5", "backed-up.nzb", false, nzbDir)
-		if !isDup {
-			t.Fatalf("isDuplicate = false, want true (filename found in backup dir)")
-		}
-		if warning != "Duplicate NZB" {
-			t.Errorf("warning = %q, want %q", warning, "Duplicate NZB")
-		}
-	})
-
-	t.Run("bare uncompressed file in backup dir is not a duplicate", func(t *testing.T) {
-		if err := os.WriteFile(filepath.Join(nzbDir, "bare.nzb"), []byte("x"), 0o600); err != nil {
-			t.Fatalf("write fixture: %v", err)
-		}
-
-		isDup, _ := a.detectDuplicateNZB(t.Context(), "unrelated-md5-bare", "bare.nzb", false, nzbDir)
+		isDup, warning := a.detectDuplicateNZB(t.Context(), "dup-md5-failed-queue", "repost.nzb", false)
 		if isDup {
-			t.Errorf("isDuplicate = true, want false: the backup probe looks for <name>.gz")
+			t.Errorf("isDuplicate = true, want false (failed queue attempt)")
+		}
+		if warning != "" {
+			t.Errorf("warning = %q, want empty", warning)
 		}
 	})
+
+	t.Run("unrecoverable queue row with same MD5 is not a duplicate", func(t *testing.T) {
+		existing, hdr := newBareJob(t, a, "existing-unrec-queue", "dup-md5-unrec-queue")
+		if err := a.Dispatcher().Add(context.Background(), existing, hdr); err != nil {
+			t.Fatalf("dispatcher.Add: %v", err)
+		}
+		if err := existing.BeginAttempt(time.Now()); err != nil {
+			t.Fatalf("existing.BeginAttempt: %v", err)
+		}
+		if _, err := existing.Finish(job.OutcomeUnrecoverable, time.Now()); err != nil {
+			t.Fatalf("existing.Finish(OutcomeUnrecoverable): %v", err)
+		}
+
+		isDup, warning := a.detectDuplicateNZB(t.Context(), "dup-md5-unrec-queue", "repost.nzb", false)
+		if isDup {
+			t.Errorf("isDuplicate = true, want false (unrecoverable queue attempt)")
+		}
+		if warning != "" {
+			t.Errorf("warning = %q, want empty", warning)
+		}
+	})
+}
+
+// TestDetectDuplicateNZB_SnapshotsQueueBeforeHistorySearch pins that
+// detectDuplicateNZB snapshots the queue before searching history, so a job
+// that completes (files history, then leaves the queue) between the two
+// steps is still detected as a duplicate.
+func TestDetectDuplicateNZB_SnapshotsQueueBeforeHistorySearch(t *testing.T) {
+	t.Parallel()
+	const md5Hex = "00112233445566778899aabbccddeeff"
+	a, repo, _ := newLifecycleTestApp(t)
+
+	existing, hdr := newBareJob(t, a, "finishing-job-01", md5Hex)
+	if err := a.Dispatcher().Add(t.Context(), existing, hdr); err != nil {
+		t.Fatalf("dispatcher.Add: %v", err)
+	}
+
+	a.dupAfterHistorySearchHook = func() {
+		if err := repo.Add(t.Context(), history.Entry{
+			NzoID:     existing.ID(),
+			Name:      "finishing-job-01",
+			Status:    "Completed",
+			MD5Sum:    md5Hex,
+			Completed: time.Now(),
+		}); err != nil {
+			t.Errorf("repo.Add: %v", err)
+		}
+		if err := a.Dispatcher().Remove(t.Context(), existing.ID()); err != nil {
+			t.Errorf("dispatcher.Remove: %v", err)
+		}
+	}
+
+	isDup, reason := a.detectDuplicateNZB(t.Context(), md5Hex, "same.nzb", false)
+	if !isDup || reason != "Duplicate NZB" {
+		t.Errorf("detectDuplicateNZB = (%v, %q), want (true, %q)", isDup, reason, "Duplicate NZB")
+	}
 }
 
 // TestPushDispatchOptions_ForwardsEachSetterToTheRunningDownloader pins the

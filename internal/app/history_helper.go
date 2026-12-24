@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/hobeone/gonzbd/internal/constants"
 	"github.com/hobeone/gonzbd/internal/history"
 	"github.com/hobeone/gonzbd/internal/postproc"
 )
@@ -116,11 +117,12 @@ func buildHistoryEntry(ppJob *postproc.Job) history.Entry {
 		Name:         ppJob.Job.Name(),
 		NzbName:      ppJob.Filename,
 		NZBBackup:    ppJob.NZBBackup,
+		MD5Sum:       ppJob.MD5,
 		Category:     ppJob.Category,
 		PP:           strconv.Itoa(ppJob.PP),
 		Script:       ppJob.Script,
 		Password:     ppJob.Password,
-		Status:       "Completed",
+		Status:       string(constants.StatusCompleted),
 		NzoID:        ppJob.Job.ID(),
 		Storage:      ppJob.FinalDir,
 		Path:         ppJob.FinalDir,
@@ -138,7 +140,7 @@ func buildHistoryEntry(ppJob *postproc.Job) history.Entry {
 		ScriptLine:   ppJob.ScriptLine(),
 	}
 	if ppJob.Failed() {
-		entry.Status = "Failed"
+		entry.Status = string(constants.StatusFailed)
 		entry.FailMessage = ppJob.FailReason()
 		entry.Storage = ppJob.DownloadDir
 		entry.Path = ppJob.DownloadDir

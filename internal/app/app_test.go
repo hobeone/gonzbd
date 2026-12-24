@@ -1350,7 +1350,7 @@ func TestApplication_EdgeCases(t *testing.T) {
 	repo := history.NewRepository(db)
 	defer db.Close()
 
-	// 1. Test duplicate checks in AddJob (History DB and backup files)
+	// 1. Test duplicate checks in AddJob (active queue MD5 and backup filename non-match)
 	application, _ := app.New(cfg, repo)
 	restoreQueue(t, application)
 
@@ -1420,7 +1420,7 @@ func TestApplication_EdgeCases(t *testing.T) {
 		t.Errorf("expected unique name suffix for collision, got %q", rowCollision.Header.Name)
 	}
 
-	// Test backup duplicate check
+	// Test that a matching backup filename alone does not trigger duplicate pause.
 	nzbDir := filepath.Join(admin, "nzb")
 	if err := os.MkdirAll(nzbDir, 0750); err != nil {
 		t.Fatal(err)
@@ -1430,13 +1430,17 @@ func TestApplication_EdgeCases(t *testing.T) {
 	}
 	jobBackup, hdrBackup := buildTestJob(t, cfg, parsed, types.FetchOptions{NzbName: "backup-test"})
 	hdrBackup.Filename = "backup-test.nzb"
-	_ = application.AddJob(t.Context(), jobBackup, hdrBackup, []byte("nzb content"), false)
+	hdrBackup.MD5 = "fedcba9876543210fedcba9876543210"
+	if err := application.AddJob(t.Context(), jobBackup, hdrBackup, []byte("nzb content"), false); err != nil {
+		t.Fatalf("AddJob backup-test: %v", err)
+	}
 	rowBackup, ok := application.Dispatcher().Row(jobBackup.ID())
 	if !ok {
 		t.Fatalf("jobBackup not found in dispatcher")
 	}
-	if rowBackup.View.Intent != jobpkg.IntentPause {
-		t.Error("expected jobBackup to be paused due to backup duplicate")
+	if rowBackup.View.Intent == jobpkg.IntentPause || rowBackup.Header.DuplicateReason != "" {
+		t.Errorf("jobBackup Intent = %v, DuplicateReason = %q; want not paused and empty reason",
+			rowBackup.View.Intent, rowBackup.Header.DuplicateReason)
 	}
 
 	// 2. Test RemoveJob not found error

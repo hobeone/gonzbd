@@ -40,8 +40,8 @@ func TestEntry_NZBBackupRoundTrip(t *testing.T) {
 	}
 	// NzbName is a compatibility surface (mode=history JSON, the UI history
 	// row, the post-processing script's $2, the search predicate). The two
-	// diverge whenever a forced duplicate add takes a suffix, so a shared
-	// column would corrupt one of them.
+	// diverge whenever the submitted name is already taken in admin/nzb/, so a
+	// shared column would corrupt one of them.
 	if got.NzbName != "Show.S01E01.nzb" {
 		t.Errorf("NzbName = %q, want %q", got.NzbName, "Show.S01E01.nzb")
 	}
