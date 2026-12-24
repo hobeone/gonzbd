@@ -39,8 +39,8 @@ type Entry struct {
 	// filename and is a compatibility surface (the mode=history response,
 	// the UI history row, the post-processing script's second positional
 	// argument, and the search predicate), while the backup's own name
-	// takes a .1/.2 suffix when a forced duplicate add would otherwise
-	// overwrite an existing backup. Empty for entries written before the
+	// takes a .1/.2 suffix when the submitted name is already taken in
+	// admin/nzb/. Empty for entries written before the
 	// backup became load-bearing.
 	NZBBackup string
 

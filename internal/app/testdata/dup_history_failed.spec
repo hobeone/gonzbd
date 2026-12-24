@@ -1,5 +1,5 @@
 pkg ./internal/app/
-run ^(TestAddJob_DifferentMD5RepostIsNotDuplicate|TestAddJob_HistoryMD5DuplicateSkipsFailedEntries|TestAddJob_ForcedDuplicateKeepsBothBackups|TestDetectDuplicateNZB|TestApplication_EdgeCases|TestBuildHistoryEntry_CarriesMD5|TestEnqueuePostProc_CompletedJobIsDuplicateAfterFinalizing)$
+run ^(TestAddJob_DifferentMD5RepostIsNotDuplicate|TestAddJob_HistoryMD5DuplicateSkipsFailedEntries|TestAddJob_ForcedDuplicateKeepsBothBackups|TestDetectDuplicateNZB|TestDetectDuplicateNZB_SnapshotsQueueBeforeHistorySearch|TestApplication_EdgeCases|TestBuildHistoryEntry_CarriesMD5|TestEnqueuePostProc_CompletedJobIsDuplicateAfterFinalizing)$
 
 [failed queue row treated as duplicate again]
 file internal/app/app.go
@@ -112,4 +112,15 @@ file internal/app/history_helper.go
 --- replace
 		NZBBackup:    ppJob.NZBBackup,
 		Category:     ppJob.Category,
+--- end
+
+[queue snapshot taken after history search]
+file internal/app/app.go
+--- anchor
+	if !isDuplicate && md5 != "" {
+		for _, row := range rows {
+--- replace
+	if !isDuplicate && md5 != "" {
+		rows = app.dispatcher.List()
+		for _, row := range rows {
 --- end

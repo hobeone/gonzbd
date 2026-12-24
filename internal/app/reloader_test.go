@@ -9,6 +9,7 @@ import (
 
 	"github.com/hobeone/gonzbd/internal/config"
 	"github.com/hobeone/gonzbd/internal/dispatch"
+	"github.com/hobeone/gonzbd/internal/history"
 	"github.com/hobeone/gonzbd/internal/job"
 	"github.com/hobeone/gonzbd/internal/nzb"
 	"github.com/hobeone/gonzbd/internal/types"
@@ -421,6 +422,41 @@ func TestDetectDuplicateNZB(t *testing.T) {
 			t.Errorf("warning = %q, want empty", warning)
 		}
 	})
+}
+
+// TestDetectDuplicateNZB_SnapshotsQueueBeforeHistorySearch pins that
+// detectDuplicateNZB snapshots the queue before searching history, so a job
+// that completes (files history, then leaves the queue) between the two
+// steps is still detected as a duplicate.
+func TestDetectDuplicateNZB_SnapshotsQueueBeforeHistorySearch(t *testing.T) {
+	t.Parallel()
+	const md5Hex = "00112233445566778899aabbccddeeff"
+	a, repo, _ := newLifecycleTestApp(t)
+
+	existing, hdr := newBareJob(t, a, "finishing-job-01", md5Hex)
+	if err := a.Dispatcher().Add(t.Context(), existing, hdr); err != nil {
+		t.Fatalf("dispatcher.Add: %v", err)
+	}
+
+	a.dupAfterHistorySearchHook = func() {
+		if err := repo.Add(t.Context(), history.Entry{
+			NzoID:     existing.ID(),
+			Name:      "finishing-job-01",
+			Status:    "Completed",
+			MD5Sum:    md5Hex,
+			Completed: time.Now(),
+		}); err != nil {
+			t.Errorf("repo.Add: %v", err)
+		}
+		if err := a.Dispatcher().Remove(t.Context(), existing.ID()); err != nil {
+			t.Errorf("dispatcher.Remove: %v", err)
+		}
+	}
+
+	isDup, reason := a.detectDuplicateNZB(t.Context(), md5Hex, "same.nzb", false)
+	if !isDup || reason != "Duplicate NZB" {
+		t.Errorf("detectDuplicateNZB = (%v, %q), want (true, %q)", isDup, reason, "Duplicate NZB")
+	}
 }
 
 // TestPushDispatchOptions_ForwardsEachSetterToTheRunningDownloader pins the

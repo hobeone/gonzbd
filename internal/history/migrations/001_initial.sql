@@ -44,8 +44,8 @@ CREATE TABLE history (
     -- the filename the job was submitted under and is a compatibility surface
     -- (the mode=history response, the UI history row, the second positional
     -- argument to user scripts, the search predicate), while the backup's own
-    -- name takes a .1/.2 suffix when a forced duplicate add would otherwise
-    -- overwrite an existing backup. The two can differ, so they cannot share
+    -- name takes a .1/.2 suffix when the submitted name is already taken in
+    -- admin/nzb/. The two can differ, so they cannot share
     -- storage.
     nzb_backup      TEXT NOT NULL DEFAULT '',
     -- The job's unwanted.State when it was filed: 0 none, 1 blocked by the

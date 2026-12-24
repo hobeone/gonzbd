@@ -333,6 +333,10 @@ type Application struct {
 	// discipline as syncFile.
 	writeFaultRoutedHook func(j *job.Job)
 
+	// dupAfterHistorySearchHook, when non-nil, runs in detectDuplicateNZB
+	// after the history search completes and before scanning the queue snapshot.
+	dupAfterHistorySearchHook func()
+
 	shutdownStepTimeout time.Duration
 	closeHandlesTimeout time.Duration
 	metricsPushInterval time.Duration
@@ -674,6 +678,13 @@ func (app *Application) Speed() float64 {
 // the duplicate-detection branching from queue insertion (OPT-9).
 func (app *Application) detectDuplicateNZB(ctx context.Context, md5, filename string, force bool) (isDuplicate bool, duplicateReason string) {
 	dupReason := ""
+	// Snapshot before the history search: the finalizer files history first
+	// and removes the queue row second, so this order cannot miss a finishing
+	// job.
+	var rows []dispatch.Row
+	if md5 != "" {
+		rows = app.dispatcher.List()
+	}
 	var failedHistoryIDs map[string]bool
 	if app.historyRepo != nil && md5 != "" {
 		results, err := app.historyRepo.Search(ctx, history.SearchOptions{MD5Sum: md5})
@@ -694,8 +705,11 @@ func (app *Application) detectDuplicateNZB(ctx context.Context, md5, filename st
 			}
 		}
 	}
+	if app.dupAfterHistorySearchHook != nil {
+		app.dupAfterHistorySearchHook()
+	}
 	if !isDuplicate && md5 != "" {
-		for _, row := range app.dispatcher.List() {
+		for _, row := range rows {
 			if row.View.Outcome == job.OutcomeFailed || row.View.Outcome == job.OutcomeUnrecoverable {
 				continue
 			}

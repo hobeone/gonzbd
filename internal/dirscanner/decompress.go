@@ -197,9 +197,9 @@ func extractZip(path string) ([]Payload, error) {
 }
 
 // uniqueMemberNames is the one place that guarantees no two NZBs of one
-// archive reach the handler under the same filename: the app files an NZB
-// under its filename and adds a second one with the same name paused as a
-// duplicate. A member whose name was rejected, or repeats an earlier
+// archive reach the handler under the same filename, so each job's history
+// nzb_name and admin/nzb backup name show which archive member it came from.
+// A member whose name was rejected, or repeats an earlier
 // member's, is named "<zip>[n]" after its 1-based position. A lone NZB keeps
 // whatever memberBaseName returned, so the caller falls back to the zip's
 // own name.

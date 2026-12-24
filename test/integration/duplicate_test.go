@@ -18,9 +18,9 @@ import (
 //
 // This test spent part of #298 failing at ~14% (13 runs in 90) with
 // "database is locked" out of app.AddJob → sqlite store insert job, both as
-// plain SQLITE_BUSY (5) and BUSY_SNAPSHOT (517). It is fixed, but the shape
-// is worth keeping written down, because this test is unusually good at
-// provoking it and will be the first to fail if it comes back.
+// plain SQLITE_BUSY (5) and BUSY_SNAPSHOT (517). It is fixed; history.TestOpen_TakesTheWriteLockAtBegin
+// (named below) is now the deterministic check, as this test no longer overlaps
+// job 1's history commit with jobs 2 and 3.
 //
 // What it was. SQLiteStore.Add opened a deferred transaction, read
 // SELECT MAX(sort_key), and then wrote. Under WAL that has to upgrade to the
@@ -40,8 +40,8 @@ import (
 // three, so the history duplicate path is exercised deterministically. #298
 // then gave every add an NZB backup write, whose fsync widened the gap between
 // Add's read and its write enough to lose the race regularly. Nothing about
-// the failure was specific to duplicate detection; this test just has three
-// sequential adds alongside a live pipeline.
+// the failure was specific to duplicate detection; this test just had three
+// sequential adds overlapping a live pipeline.
 //
 // What fixed it: _txlock=immediate in internal/history/db.go, which takes
 // the write lock at BEGIN so there is no upgrade to contend on and
