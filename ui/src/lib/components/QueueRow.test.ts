@@ -44,6 +44,7 @@ describe('QueueRow', () => {
 		cat: 'TV',
 		priority: 'Normal',
 		status: 'Downloading',
+		user_paused: false,
 		size: '100 MB',
 		sizeleft: '50 MB',
 		percentage: '50.5',
@@ -168,10 +169,22 @@ describe('QueueRow', () => {
 		expect(screen.getByTitle('Pause')).toBeInTheDocument();
 	});
 
-	it('shows resume button title for paused jobs', () => {
-		const pausedSlot = { ...baseSlot, status: 'Paused' };
+	it('shows resume button title for individually paused jobs', () => {
+		const pausedSlot = { ...baseSlot, status: 'Paused', user_paused: true };
 		render(QueueRow, { slot: pausedSlot, onremove: () => {} });
 		expect(screen.getByTitle('Resume')).toBeInTheDocument();
+	});
+
+	it('shows pause button for globally paused jobs that are not individually paused', async () => {
+		const globallyPausedSlot = { ...baseSlot, status: 'Paused', user_paused: false };
+		render(QueueRow, { slot: globallyPausedSlot, onremove: vi.fn() });
+
+		const pauseBtn = screen.getByTitle('Pause');
+		expect(pauseBtn).toBeInTheDocument();
+		await fireEvent.click(pauseBtn);
+
+		expect(pauseJob).toHaveBeenCalledWith('123');
+		expect(resumeJob).not.toHaveBeenCalled();
 	});
 
 	// ── togglePause ──
@@ -186,8 +199,8 @@ describe('QueueRow', () => {
 		expect(resumeJob).not.toHaveBeenCalled();
 	});
 
-	it('clicking resume button calls resumeJob for paused jobs', async () => {
-		const pausedSlot = { ...baseSlot, status: 'Paused' };
+	it('clicking resume button calls resumeJob for individually paused jobs', async () => {
+		const pausedSlot = { ...baseSlot, status: 'Paused', user_paused: true };
 		render(QueueRow, { slot: pausedSlot, onremove: vi.fn() });
 
 		const resumeBtn = screen.getByTitle('Resume');
@@ -742,12 +755,22 @@ describe('QueueRow', () => {
 	describe('unwanted-extension label', () => {
 		it('labels a job the unwanted-extension check flagged', () => {
 			render(QueueRow, {
-				slot: { ...baseSlot, status: 'Paused', labels: ['UNWANTED'] },
+				slot: { ...baseSlot, status: 'Paused', user_paused: true, labels: ['UNWANTED'] },
 				onremove: () => {}
 			});
 			const badge = screen.getByTestId('unwanted-label');
 			expect(badge.textContent).toContain('UNWANTED');
 			expect(badge.getAttribute('title')).toContain('Resume');
+		});
+
+		it('omits the Resume hint on an approved UNWANTED job under global pause', () => {
+			render(QueueRow, {
+				slot: { ...baseSlot, status: 'Paused', user_paused: false, labels: ['UNWANTED'] },
+				onremove: () => {}
+			});
+			const badge = screen.getByTestId('unwanted-label');
+			expect(badge.textContent).toContain('UNWANTED');
+			expect(badge.getAttribute('title')).not.toContain('Resume');
 		});
 
 		it('shows no label for an unflagged job', () => {
@@ -997,6 +1020,33 @@ describe('QueueRow', () => {
 			const pausedBadge = screen.getByText('Paused');
 			expect(pausedBadge).toBeInTheDocument();
 			expect(pausedBadge).not.toHaveAttribute('title');
+		});
+
+		it('shows Articles Left in the drawer for a Queued slot while hiding ETA and Current File', async () => {
+			vi.mocked(fetchQueueJobDetail).mockResolvedValue({
+				status: true,
+				queue: { slots: [{ ...baseSlot, files: [] }] }
+			} as unknown as QueueResponse);
+			const { container } = render(QueueRow, {
+				slot: {
+					...baseSlot,
+					status: 'Queued',
+					current_stage: 'queued',
+					articles_remaining: 42,
+					in_flight_articles: 0,
+					eta_seconds: 60,
+					current_file: 'part01.rar'
+				},
+				onremove: () => {}
+			});
+
+			const row = container.querySelector('tr[class*="cursor-pointer"]') as HTMLElement;
+			await fireEvent.click(row);
+
+			expect(screen.getByText('Articles Left')).toBeInTheDocument();
+			expect(screen.getByText('42')).toBeInTheDocument();
+			expect(screen.queryByText('ETA')).toBeNull();
+			expect(screen.queryByText('Current File')).toBeNull();
 		});
 	});
 });

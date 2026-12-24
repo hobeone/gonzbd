@@ -358,6 +358,8 @@ func TestQueueStatus(t *testing.T) {
 		{"empty, global pause", nil, true, nil, "Paused", false},
 		{"fetching with in-flight", []dispatch.Row{row(job.RenderView{StateView: fetching, Running: true})}, false, active, "Downloading", true},
 		{"fetching with zero in-flight", []dispatch.Row{row(job.RenderView{StateView: fetching, Running: true})}, false, nil, "Downloading", false},
+		{"paused at Fetching with stale in-flight", []dispatch.Row{row(job.RenderView{StateView: fetching, Reason: job.UserPaused})}, false, active, "Paused", false},
+		{"running post-processing with stale in-flight", []dispatch.Row{row(job.RenderView{State: job.Extracting, Running: true})}, false, active, "Idle", false},
 		{"global pause outranks fetching", []dispatch.Row{row(job.RenderView{StateView: fetching, Running: true})}, true, active, "Paused", false},
 		{"at Fetching waiting for a lease", []dispatch.Row{row(job.RenderView{StateView: fetching, Reason: job.NoLease})}, false, nil, "Downloading", false},
 		{"not yet started", []dispatch.Row{row(job.RenderView{Reason: job.NoLease})}, false, nil, "Downloading", false},

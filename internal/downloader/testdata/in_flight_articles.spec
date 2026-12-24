@@ -14,7 +14,7 @@ file internal/downloader/downloader.go
 [InFlightCounts overwrites instead of summing per-instance articles]
 file internal/downloader/tracker.go
 --- anchor
-			out[instanceRef{jobID: k.jobID, inst: k.inst}] += n
+		out[instanceRef{jobID: k.jobID, inst: k.inst}] += n
 --- replace
-			out[instanceRef{jobID: k.jobID, inst: k.inst}] = n
+		out[instanceRef{jobID: k.jobID, inst: k.inst}] = n
 --- end

@@ -125,6 +125,10 @@ func (app *Application) runMetricsPush(ctx context.Context) {
 				BandwidthPerc: int(app.bandwidthPerc.Load()),
 				Servers:       servers,
 			})
+			// Note: comparing 1s samples misses a zero-byte (all-error) burst
+			// that both starts and finishes between two ticks while speed stays
+			// 0 and no file completes; an HTTP poll caught inside that window
+			// clears on the next queue event, user action, or reconnect.
 			inFlightChanged := !maps.Equal(inFlight, prevInFlight)
 			prevInFlight = inFlight
 			if speed > 0 || inFlightChanged {

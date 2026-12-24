@@ -106,13 +106,18 @@ func (s *Server) queueUnknownAction(w http.ResponseWriter, action string) {
 // Field names must match the Python build_queue response exactly so that
 // existing third-party clients (Sonarr, Radarr, etc.) parse them correctly.
 type queueSlot struct {
-	NzoID          string `json:"nzo_id"`
-	Filename       string `json:"filename"`
-	Name           string `json:"name"`
-	Category       string `json:"cat"`
-	Index          int    `json:"index"`
-	Priority       string `json:"priority"`
-	Status         string `json:"status"`
+	NzoID    string `json:"nzo_id"`
+	Filename string `json:"filename"`
+	Name     string `json:"name"`
+	Category string `json:"cat"`
+	Index    int    `json:"index"`
+	Priority string `json:"priority"`
+	Status   string `json:"status"`
+	// UserPaused reports whether this specific job carries IntentPause,
+	// independent of any queue-wide pause. The UI uses it for per-job
+	// Pause/Resume controls, UNWANTED hints, and duplicate-banner counts so a
+	// global pause does not make every job look individually paused.
+	UserPaused     bool   `json:"user_paused"`
 	Script         string `json:"script"`
 	Password       string `json:"password"`
 	Size           string `json:"size"`
@@ -408,9 +413,10 @@ const noiseFloorBPS = 1024.0 // 1 KiB/s
 // any listing filter, taking the first rule that applies:
 //
 //  1. the global pause is on: "Paused", whether or not the queue is empty;
-//  2. a job is downloading: "Downloading";
-//  3. a job is waiting to download and not paused: "Downloading", since it
-//     starts when a slot frees;
+//  2. a job is actively downloading (running at Fetching with in-flight
+//     articles): "Downloading";
+//  3. a job is waiting to download or holds a Fetching lease with no article
+//     in flight (and is not paused): "Downloading";
 //  4. a job is individually paused: "Paused";
 //  5. otherwise, including an empty queue or only post-processing jobs:
 //     "Idle".
@@ -472,11 +478,12 @@ func queueSpeedFields(speed float64) (speedStr, kbPerSec string) {
 // queueTimeleft returns the listing's queue-level timeleft: remaining over
 // speed as h:mm:ss, or "0:00:00" unless downloading is true, speed is above
 // noiseFloorBPS and something remains. downloading is queueStatus's second
-// result: whether a job is actually running at Fetching (its rule 2), not
-// whether the status string reads Downloading — a queue that only has jobs
-// waiting for a slot reads Downloading but has no ETA. It is false under the
-// global pause, so a speed snapshot still decaying after the last download
-// stopped yields no ETA.
+// result: whether some job is running at Fetching with at least one article in
+// flight (rule 2), not whether the status string reads Downloading — a queue
+// whose jobs are waiting for a slot, or hold a Fetching lease with nothing in
+// flight, reads Downloading but has no ETA. It is false under the global
+// pause, so a speed snapshot still decaying after the last download stopped
+// yields no ETA.
 func queueTimeleft(speed float64, remaining int64, downloading bool) string {
 	if !downloading || speed <= noiseFloorBPS || remaining <= 0 {
 		return "0:00:00"
@@ -588,6 +595,7 @@ func buildSlot(r dispatch.Row, j *job.Job, paused bool, speed float64, index int
 		Index:             index,
 		Priority:          r.Header.Priority.String(),
 		Status:            string(displayStatus),
+		UserPaused:        r.View.Intent == job.IntentPause,
 		Script:            nonEmpty(r.Header.Script, "none"),
 		Password:          r.Header.Password,
 		Size:              humanfmt.Bytes(totalBytes),
@@ -807,8 +815,9 @@ func (s *Server) queueJobDetail(w http.ResponseWriter, _ *http.Request, nzoID st
 		slot.Files = buildQueueFiles(j)
 	}
 
-	// The response describes this one job, so its timeleft is the slot's,
-	// which buildSlot leaves at "0:00:00" unless the job is Downloading.
+	// The response describes this one job, so its top-level status and timeleft
+	// are the slot's own (buildSlot leaves timeleft at "0:00:00" unless the
+	// job is Downloading).
 	speedStr, kbPerSec := queueSpeedFields(speed)
 	timeleft := slot.Timeleft
 	respondJSON(w, http.StatusOK, queueResponse{

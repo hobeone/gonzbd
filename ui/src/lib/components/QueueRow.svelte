@@ -130,6 +130,7 @@
 
 	let percentage = $derived(parseFloat(slot.percentage) || 0);
 	let isPaused = $derived(slot.status === 'Paused');
+	let isUserPaused = $derived(slot.user_paused);
 	let isPostProc = $derived(
 		['Verifying', 'Repairing', 'Extracting', 'Moving', 'Running'].includes(slot.status)
 	);
@@ -374,7 +375,7 @@
 	async function togglePause() {
 		acting = true;
 		try {
-			if (isPaused) {
+			if (isUserPaused) {
 				await resumeJob(slot.nzo_id);
 			} else {
 				await pauseJob(slot.nzo_id);
@@ -565,7 +566,7 @@
 				<Badge
 					variant="outline"
 					class="shrink-0 text-[10px] font-bold text-amber-500 border-amber-500/40"
-					title={isPaused
+					title={isUserPaused
 						? 'This job names a file with an unwanted extension. Resume to allow it.'
 						: 'This job names a file with an unwanted extension.'}
 					data-testid="unwanted-label"
@@ -659,9 +660,9 @@
 				}}
 				disabled={acting}
 				class="rounded-full text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
-				title={isPaused ? 'Resume' : 'Pause'}
+				title={isUserPaused ? 'Resume' : 'Pause'}
 			>
-				{#if isPaused}
+				{#if isUserPaused}
 					<Play class="size-3.5 fill-current" />
 				{:else}
 					<Pause class="size-3.5 fill-current" />
@@ -808,13 +809,15 @@
 						</select>
 					</div>
 				</div>
-				{#if isActive}
+				{#if (slot.articles_remaining ?? 0) > 0}
 					<div>
 						<span class="text-m3-primary text-[10px] font-bold uppercase tracking-wider"
 							>Articles Left</span
 						>
-						<div class="font-bold font-mono mt-0.5">{slot.articles_remaining ?? 0}</div>
+						<div class="font-bold font-mono mt-0.5">{slot.articles_remaining}</div>
 					</div>
+				{/if}
+				{#if isActive}
 					{#if etaText}
 						<div>
 							<span class="text-m3-primary text-[10px] font-bold uppercase tracking-wider">ETA</span

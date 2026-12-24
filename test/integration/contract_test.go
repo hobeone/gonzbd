@@ -81,7 +81,7 @@ func TestAPIContract_QueueResponse(t *testing.T) {
 
 	// QueueSlot keys the UI reads (from types.ts QueueSlot interface)
 	slotKeys := []string{
-		"nzo_id", "filename", "name", "cat", "priority", "status",
+		"nzo_id", "filename", "name", "cat", "priority", "status", "user_paused",
 		"script", "password", "size", "sizeleft", "mb", "mbleft",
 		"bytes", "remaining_bytes", "percentage", "pp",
 		"failed_bytes", "recovery_bytes", "recovery_files", "repair_state",
@@ -101,6 +101,7 @@ func TestAPIContract_QueueResponse(t *testing.T) {
 	assertJSONType[float64](t, slots[0], "remaining_bytes", "queue.slots[0]")
 	assertJSONType[float64](t, slots[0], "percentage", "queue.slots[0]")
 	assertJSONType[float64](t, slots[0], "in_flight_articles", "queue.slots[0]")
+	assertJSONType[bool](t, slots[0], "user_paused", "queue.slots[0]")
 }
 
 // TestAPIContract_QueueJobDetail verifies the per-job detail response (files=1)

@@ -100,3 +100,11 @@ file internal/api/queue.go
 		stallReasons = s.status.StallReasons()
 		_ = inFlight
 --- end
+
+[buildSlot derives UserPaused from displayStatus instead of IntentPause]
+file internal/api/queue.go
+--- anchor
+		UserPaused:        r.View.Intent == job.IntentPause,
+--- replace
+		UserPaused:        displayStatus == constants.StatusPaused,
+--- end

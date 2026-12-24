@@ -14,7 +14,7 @@ file internal/api/queue.go
 --- anchor
 		case v.Running && v.State == job.Fetching && inFlight[r.ID] > 0:
 --- replace
-		case v.State == job.Fetching:
+		case v.State == job.Fetching && inFlight[r.ID] > 0:
 --- end
 
 [a running job past Fetching counts as downloading (#735)]
@@ -22,7 +22,7 @@ file internal/api/queue.go
 --- anchor
 		case v.Running && v.State == job.Fetching && inFlight[r.ID] > 0:
 --- replace
-		case v.Running:
+		case v.Running && inFlight[r.ID] > 0:
 --- end
 
 [idle Fetching lease holder counts as actively downloading]
@@ -31,6 +31,16 @@ file internal/api/queue.go
 		case v.Running && v.State == job.Fetching && inFlight[r.ID] > 0:
 --- replace
 		case v.Running && v.State == job.Fetching:
+--- end
+
+[idle Fetching lease holder is not counted as waiting]
+file internal/api/queue.go
+--- anchor
+		case v.Running && v.State == job.Fetching:
+			waiting = true
+--- replace
+		case v.Running && v.State == job.Fetching:
+			waiting = false
 --- end
 
 [global pause no longer short-circuits]

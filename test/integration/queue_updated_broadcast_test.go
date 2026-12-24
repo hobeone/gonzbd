@@ -25,11 +25,11 @@ import (
 )
 
 // TestIntegration_QueueUpdatedBroadcast verifies that the periodic
-// "queue_updated" WebSocket event (internal/app/app.go runMetricsPush) fires
-// while a download is actively progressing (speed > 0), but stops firing
-// once the download is idle/paused (speed == 0). This guards the fix in
-// 3bd40eab, which changed the emit condition from `remaining > 0` to
-// `speed > 0` to eliminate idle HTTP polling. See issue #34.
+// "queue_updated" WebSocket event (internal/app/events.go runMetricsPush) fires
+// while a download is actively progressing (speed > 0) or when the per-job
+// in-flight article counts change, and stops firing once speed is 0 and the
+// in-flight counts are steady. This guards the fix in 3bd40eab, which replaced
+// the old `remaining > 0` condition to eliminate idle HTTP polling. See issue #34.
 func TestIntegration_QueueUpdatedBroadcast(t *testing.T) {
 	t.Parallel()
 
@@ -199,17 +199,17 @@ drainLoop:
 		}
 	}
 
-	// 9. While idle (speed == 0): assert no further queue_updated events
-	// arrive over a bounded observation window. This is a negative
-	// assertion over a fixed window per the project's de-flaking
-	// convention (AGENTS.md Red-Green Discipline) — it is paired with the
-	// deterministic positive assertion in step 6.
+	// 9. While idle (speed == 0 and steady in-flight counts): assert no
+	// further queue_updated events arrive over a bounded observation window.
+	// This is a negative assertion over a fixed window per the project's
+	// de-flaking convention (AGENTS.md Red-Green Discipline) — it is paired
+	// with the deterministic positive assertion in step 6.
 	idleWindow := time.After(3 * time.Second)
 	for {
 		select {
 		case ev := <-events:
 			if ev.Event == "queue_updated" {
-				t.Fatalf("unexpected queue_updated event while idle (speed == 0)")
+				t.Fatalf("unexpected queue_updated event while idle (speed == 0 and steady in-flight counts)")
 			}
 		case err := <-readErrs:
 			t.Fatalf("websocket read: %v", err)

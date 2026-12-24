@@ -249,9 +249,7 @@ func (m *dispatchTracker) InFlightCounts() map[instanceRef]int {
 	defer m.mu.Unlock()
 	out := make(map[instanceRef]int)
 	for k, n := range m.inFlight {
-		if n > 0 {
-			out[instanceRef{jobID: k.jobID, inst: k.inst}] += n
-		}
+		out[instanceRef{jobID: k.jobID, inst: k.inst}] += n
 	}
 	return out
 }

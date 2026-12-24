@@ -1062,8 +1062,7 @@ GoNZBD's queue-level fields (`internal/api/queue.go`, `queueList`):
   B/s, KB/s or MB/s with one decimal (binary units), `kbpersec` as KiB/s with
   one decimal. `timeleft` is `mbleft` over that speed as `h:mm:ss`, and
   `0:00:00` unless a job is actually downloading (not merely waiting to)
-  and the speed is above 1 KiB/s. The `nzo_id=…&files=1` detail response reports that job's own
-  `timeleft` instead.
+  and the speed is above 1 KiB/s. The `nzo_id=…&files=1` detail response reports that job's own `status` as well as its own `timeleft`.
 
 ---
 

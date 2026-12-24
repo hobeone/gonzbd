@@ -17,6 +17,7 @@ import (
 type inFlightSlotJSON struct {
 	NzoID            string `json:"nzo_id"`
 	Status           string `json:"status"`
+	UserPaused       bool   `json:"user_paused"`
 	CurrentStage     string `json:"current_stage"`
 	InFlightArticles int    `json:"in_flight_articles"`
 	ETASeconds       int    `json:"eta_seconds"`
@@ -174,8 +175,8 @@ func TestQueueList_GlobalPauseRendersLeasedFetchingJobsPaused(t *testing.T) {
 		t.Fatalf("slots len = %d; want 2", len(slots))
 	}
 	for i, sl := range slots {
-		if sl.Status != "Paused" || sl.CurrentStage != "paused" {
-			t.Errorf("slot %d = %+v; want Paused/paused under global pause", i, sl)
+		if sl.Status != "Paused" || sl.CurrentStage != "paused" || sl.UserPaused {
+			t.Errorf("slot %d = %+v; want Paused/paused with user_paused=false under global pause", i, sl)
 		}
 	}
 	_, pausedOnly := getInFlightSlots(t, s, "&status=Paused")
@@ -183,8 +184,31 @@ func TestQueueList_GlobalPauseRendersLeasedFetchingJobsPaused(t *testing.T) {
 		t.Errorf("status=Paused returned %d slots; want 2", len(pausedOnly))
 	}
 	_, detail := getInFlightSlots(t, s, "&nzo_id="+j1.ID+"&files=1")
-	if len(detail) != 1 || detail[0].Status != "Paused" || detail[0].CurrentStage != "paused" {
-		t.Errorf("detail under global pause = %+v; want Paused/paused", detail)
+	if len(detail) != 1 || detail[0].Status != "Paused" || detail[0].CurrentStage != "paused" || detail[0].UserPaused {
+		t.Errorf("detail under global pause = %+v; want Paused/paused with user_paused=false", detail)
+	}
+
+	// Individually pausing j2 while globally paused sets user_paused=true only on j2.
+	if err := q.disp.PauseJob(j2.ID); err != nil {
+		t.Fatalf("PauseJob(%s): %v", j2.ID, err)
+	}
+	_, slots = getInFlightSlots(t, s, "")
+	if slots[0].UserPaused || slots[0].Status != "Paused" {
+		t.Errorf("globally-paused-only slot 0 = %+v; want Paused with user_paused=false", slots[0])
+	}
+	if !slots[1].UserPaused || slots[1].Status != "Paused" {
+		t.Errorf("globally+individually paused slot 1 = %+v; want Paused with user_paused=true", slots[1])
+	}
+
+	// Lifting the global pause leaves j2 individually paused (user_paused=true)
+	// and j1 running/Queued (user_paused=false).
+	q.disp.Resume()
+	_, slots = getInFlightSlots(t, s, "")
+	if slots[0].UserPaused || slots[0].Status != "Queued" {
+		t.Errorf("after global resume, slot 0 = %+v; want Queued with user_paused=false", slots[0])
+	}
+	if !slots[1].UserPaused || slots[1].Status != "Paused" {
+		t.Errorf("after global resume, slot 1 = %+v; want Paused with user_paused=true", slots[1])
 	}
 }
 
