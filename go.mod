@@ -4,7 +4,7 @@ go 1.27.5
 
 require (
 	github.com/bodgit/sevenzip v1.6.5
-	github.com/coder/websocket v1.8.16
+	github.com/coder/websocket v1.8.17
 	github.com/h2non/filetype v1.1.3
 	github.com/hobeone/par2engine v1.1.6
 	github.com/hobeone/rarengine v1.6.2
