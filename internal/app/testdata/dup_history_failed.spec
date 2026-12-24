@@ -1,5 +1,5 @@
 pkg ./internal/app/
-run ^(TestAddJob_DifferentMD5RepostIsNotDuplicate|TestAddJob_HistoryMD5DuplicateSkipsFailedEntries|TestDetectDuplicateNZB|TestApplication_EdgeCases|TestBuildHistoryEntry_CarriesMD5|TestEnqueuePostProc_CompletedJobIsDuplicateAfterFinalizing)$
+run ^(TestAddJob_DifferentMD5RepostIsNotDuplicate|TestAddJob_HistoryMD5DuplicateSkipsFailedEntries|TestAddJob_ForcedDuplicateKeepsBothBackups|TestDetectDuplicateNZB|TestApplication_EdgeCases|TestBuildHistoryEntry_CarriesMD5|TestEnqueuePostProc_CompletedJobIsDuplicateAfterFinalizing)$
 
 [failed queue row treated as duplicate again]
 file internal/app/app.go
@@ -17,38 +17,79 @@ file internal/app/app.go
 			if row.View.Outcome == job.OutcomeFailed {
 --- end
 
+[settled queue row with failed history treated as duplicate again]
+file internal/app/app.go
+--- anchor
+			if row.View.Outcome.IsSettled() && failedHistoryIDs[row.ID] {
+--- replace
+			if false && failedHistoryIDs[row.ID] {
+--- end
+
+[unsettled queue row with failed history skipped]
+file internal/app/app.go
+--- anchor
+			if row.View.Outcome.IsSettled() && failedHistoryIDs[row.ID] {
+--- replace
+			if failedHistoryIDs[row.ID] {
+--- end
+
 [failed history entry treated as duplicate again]
 file internal/app/app.go
 --- anchor
-				if entry.Status != string(constants.StatusFailed) {
+				if entry.Status == string(constants.StatusFailed) {
 --- replace
-				if true {
+				if false && entry.Status == string(constants.StatusFailed) {
 --- end
 
 [history loop checks only first row]
 file internal/app/app.go
 --- anchor
-					isDuplicate = true
-					dupReason = fmt.Sprintf("found in history DB (MD5: %q)", entry.NzoID)
+				if entry.Status == string(constants.StatusFailed) {
+					if failedHistoryIDs == nil {
+						failedHistoryIDs = make(map[string]bool)
+					}
+					failedHistoryIDs[entry.NzoID] = true
+					continue
+				}
+				isDuplicate = true
+				dupReason = fmt.Sprintf("found in history DB (MD5: %q)", entry.NzoID)
+				break
+--- replace
+				if entry.Status == string(constants.StatusFailed) {
+					if failedHistoryIDs == nil {
+						failedHistoryIDs = make(map[string]bool)
+					}
+					failedHistoryIDs[entry.NzoID] = true
 					break
 				}
-			}
---- replace
-					isDuplicate = true
-					dupReason = fmt.Sprintf("found in history DB (MD5: %q)", entry.NzoID)
-				}
+				isDuplicate = true
+				dupReason = fmt.Sprintf("found in history DB (MD5: %q)", entry.NzoID)
 				break
-			}
 --- end
 
 [history duplicate check disabled completely]
 file internal/app/app.go
 --- anchor
-				if entry.Status != string(constants.StatusFailed) {
-					isDuplicate = true
+				isDuplicate = true
+				dupReason = fmt.Sprintf("found in history DB (MD5: %q)", entry.NzoID)
 --- replace
-				if false {
-					isDuplicate = true
+				isDuplicate = false
+				dupReason = fmt.Sprintf("found in history DB (MD5: %q)", entry.NzoID)
+--- end
+
+[filename backup probe restored]
+file internal/app/app.go
+--- anchor
+	if !isDuplicate {
+		return false, ""
+--- replace
+	if !isDuplicate && filename != "" {
+		if _, err := os.Stat(filepath.Join(app.config.GetGeneral().AdminDir, "nzb", filepath.Base(filename)+".gz")); err == nil {
+			isDuplicate = true
+		}
+	}
+	if !isDuplicate {
+		return false, ""
 --- end
 
 [enqueuePostProc drops MD5 hand-over]

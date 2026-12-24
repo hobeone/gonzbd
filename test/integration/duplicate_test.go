@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/hobeone/gonzbd/internal/constants"
 )
@@ -31,13 +32,16 @@ import (
 // fsync, inside that transaction, which held the write lock for as long as
 // the disk took.
 //
-// Why here. The first job below downloads, fails, and finalizes through
-// MoveToHistory while jobs two and three are being added — a genuine
-// concurrent commit, not test scaffolding. #298 then gave every add an NZB
-// backup write, whose fsync widened the gap between Add's read and its
-// write enough to lose the race regularly. Nothing about the failure was
-// specific to duplicate detection; this test just has three sequential adds
-// racing a live pipeline.
+// Why here. When this flaked, the first job failed and finalized into history
+// (now jobFinalizer.persistAndCommit; the old MoveToHistory helper is gone)
+// while jobs two and three were being added — a genuine concurrent commit, not
+// test scaffolding. The first job now completes and the test waits for it to
+// leave the queue and land in history with its MD5 before adding jobs two and
+// three, so the history duplicate path is exercised deterministically. #298
+// then gave every add an NZB backup write, whose fsync widened the gap between
+// Add's read and its write enough to lose the race regularly. Nothing about
+// the failure was specific to duplicate detection; this test just has three
+// sequential adds alongside a live pipeline.
 //
 // What fixed it: _txlock=immediate in internal/history/db.go, which takes
 // the write lock at BEGIN so there is no upgrade to contend on and
@@ -76,7 +80,7 @@ func TestIntegration_DuplicateDetection(t *testing.T) {
 	a := newTestAppWithDir(t, srv.Addr(), dir)
 
 	// 1. Add first NZB
-	addNZBJob(t, a, rawNZB, "duplicate")
+	job1 := addNZBJob(t, a, rawNZB, "duplicate")
 
 	// Verify NZB backup exists under the original filename.
 	//
@@ -89,7 +93,33 @@ func TestIntegration_DuplicateDetection(t *testing.T) {
 		t.Errorf("NZB gzip backup missing: %v", err)
 	}
 
-	// 2. Add same NZB again (same MD5 trigger)
+	// Wait for job 1 to leave the active queue and land in history with its
+	// MD5 so jobs 2 and 3 strictly exercise the history duplicate path.
+	if !waitForHistory(t, a, "duplicate", 10*time.Second) {
+		t.Fatal("timed out waiting for job 1 to enter history")
+	}
+	entry1, err := a.GetHistory(t.Context(), job1.ID())
+	if err != nil || entry1 == nil {
+		t.Fatalf("GetHistory(%s): entry=%v err=%v", job1.ID(), entry1, err)
+	}
+	if entry1.Status != string(constants.StatusCompleted) {
+		t.Fatalf("job 1 history Status = %q (fail=%q), want %q", entry1.Status, entry1.FailMessage, constants.StatusCompleted)
+	}
+	if entry1.MD5Sum == "" {
+		t.Fatalf("job 1 history MD5Sum is empty; expected persisted NZB digest")
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		if _, ok := a.Dispatcher().Row(job1.ID()); !ok {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting for job 1 (%s) to leave the dispatcher", job1.ID())
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	// 2. Add same NZB again (same MD5 trigger against history)
 	job2 := addNZBJob(t, a, rawNZB, "duplicate")
 
 	// 3. Verify it is paused and has duplicate warning

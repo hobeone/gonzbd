@@ -100,7 +100,7 @@ func TestAddJob_ForcedDuplicateKeepsBothBackups(t *testing.T) {
 		t.Fatalf("AddJob first: %v", err)
 	}
 
-	second, secondHdr, secondRaw := addBackupTestJob(t, application.GetConfig(), "Show.S01E01.nzb", "b@t")
+	second, secondHdr, secondRaw := addBackupTestJob(t, application.GetConfig(), "Show.S01E01.nzb", "a@t")
 	if err := application.AddJob(t.Context(), second, secondHdr, secondRaw, true); err != nil {
 		t.Fatalf("AddJob second (forced): %v", err)
 	}
@@ -112,6 +112,9 @@ func TestAddJob_ForcedDuplicateKeepsBothBackups(t *testing.T) {
 	secondRow, ok := application.Dispatcher().Row(second.ID())
 	if !ok {
 		t.Fatal("second job not found in dispatcher")
+	}
+	if secondRow.Header.DuplicateReason != "Duplicate NZB (Forced)" {
+		t.Fatalf("second job DuplicateReason = %q, want %q", secondRow.Header.DuplicateReason, "Duplicate NZB (Forced)")
 	}
 
 	if secondRow.Header.NZBBackup == "" {
@@ -250,6 +253,76 @@ func TestAddJob_HistoryMD5DuplicateSkipsFailedEntries(t *testing.T) {
 		row, ok := application.Dispatcher().Row(j.ID())
 		if !ok {
 			t.Fatal("job not found in dispatcher")
+		}
+		if row.View.Intent != job.IntentPause || row.Header.DuplicateReason != "Duplicate NZB" {
+			t.Errorf("Intent = %v, DuplicateReason = %q; want IntentPause, %q",
+				row.View.Intent, row.Header.DuplicateReason, "Duplicate NZB")
+		}
+	})
+
+	t.Run("settled cancelled queue row with Failed history entry for same ID is not a duplicate", func(t *testing.T) {
+		t.Parallel()
+		application, repo, _ := newBackupTestAppWithRepo(t)
+
+		orig, origHdr, origRaw := addBackupTestJob(t, application.GetConfig(), "Show.S01E05.nzb", "leftover@t")
+		if err := application.AddJob(t.Context(), orig, origHdr, origRaw, false); err != nil {
+			t.Fatalf("AddJob orig: %v", err)
+		}
+		if err := orig.BeginAttempt(time.Now()); err != nil {
+			t.Fatalf("orig.BeginAttempt: %v", err)
+		}
+		if _, err := orig.Finish(job.OutcomeCancelled, time.Now()); err != nil {
+			t.Fatalf("orig.Finish(OutcomeCancelled): %v", err)
+		}
+		if err := repo.Add(t.Context(), history.Entry{
+			NzoID:     orig.ID(),
+			Name:      "Show.S01E05",
+			Status:    string(constants.StatusFailed),
+			MD5Sum:    origHdr.MD5,
+			Completed: time.Now(),
+		}); err != nil {
+			t.Fatalf("repo.Add failed: %v", err)
+		}
+
+		readd, readdHdr, readdRaw := addBackupTestJob(t, application.GetConfig(), "Show.S01E05.nzb", "leftover@t")
+		if err := application.AddJob(t.Context(), readd, readdHdr, readdRaw, false); err != nil {
+			t.Fatalf("AddJob readd: %v", err)
+		}
+		row, ok := application.Dispatcher().Row(readd.ID())
+		if !ok {
+			t.Fatal("readd job not found in dispatcher")
+		}
+		if row.View.Intent == job.IntentPause || row.Header.DuplicateReason != "" {
+			t.Errorf("Intent = %v, DuplicateReason = %q; want not paused and empty reason",
+				row.View.Intent, row.Header.DuplicateReason)
+		}
+	})
+
+	t.Run("unsettled queue row with Failed history entry for same ID is still a duplicate", func(t *testing.T) {
+		t.Parallel()
+		application, repo, _ := newBackupTestAppWithRepo(t)
+
+		orig, origHdr, origRaw := addBackupTestJob(t, application.GetConfig(), "Show.S01E06.nzb", "activeretry@t")
+		if err := application.AddJob(t.Context(), orig, origHdr, origRaw, false); err != nil {
+			t.Fatalf("AddJob orig: %v", err)
+		}
+		if err := repo.Add(t.Context(), history.Entry{
+			NzoID:     orig.ID(),
+			Name:      "Show.S01E06",
+			Status:    string(constants.StatusFailed),
+			MD5Sum:    origHdr.MD5,
+			Completed: time.Now(),
+		}); err != nil {
+			t.Fatalf("repo.Add failed: %v", err)
+		}
+
+		readd, readdHdr, readdRaw := addBackupTestJob(t, application.GetConfig(), "Show.S01E06.nzb", "activeretry@t")
+		if err := application.AddJob(t.Context(), readd, readdHdr, readdRaw, false); err != nil {
+			t.Fatalf("AddJob readd: %v", err)
+		}
+		row, ok := application.Dispatcher().Row(readd.ID())
+		if !ok {
+			t.Fatal("readd job not found in dispatcher")
 		}
 		if row.View.Intent != job.IntentPause || row.Header.DuplicateReason != "Duplicate NZB" {
 			t.Errorf("Intent = %v, DuplicateReason = %q; want IntentPause, %q",

@@ -249,8 +249,9 @@ no second code path, and no question at any call site about which kind of retry
 is in progress. A user who wants every byte re-downloaded adds the NZB again,
 which is genuinely a different operation and behaves like one: a new job ID, a
 fresh working directory, no inherited durability record, and duplicate
-detection against the original if it is still active or completed (failed
-originals are skipped so reposts and re-grabs run without manual resume).
+detection against the original if it is still active (including while in
+post-processing) or completed (failed originals are skipped so reposts and
+re-grabs run without manual resume).
 
 That also makes durability retention on a failed job unconditionally right:
 retry always wants those records, so there is no case in which keeping them is

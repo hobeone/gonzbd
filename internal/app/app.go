@@ -658,36 +658,54 @@ func (app *Application) Speed() float64 {
 }
 
 // detectDuplicateNZB checks whether the job's MD5 already exists in the
-// active queue (excluding OutcomeFailed and OutcomeUnrecoverable attempts) or
-// in a non-Failed entry in the history DB. filename is used only for logging.
+// active queue (excluding OutcomeFailed/OutcomeUnrecoverable attempts and
+// settled rows whose own ID already has a Failed history entry) or in a
+// non-Failed entry in the history DB. Originals still in post-processing
+// count as active until they settle and are filed Failed. filename is used
+// only for logging.
+//
+// Accepted window: while an automatic held-volume par2 retry is running
+// verifyRetry before re-registering, the job's only record is its Failed
+// history entry, so an identical NZB added in that window downloads in a
+// separate directory.
+//
 // Returns whether it's a duplicate and the DuplicateReason string AddJob should
 // attach to the job (empty if not a duplicate). Split out of AddJob to isolate
 // the duplicate-detection branching from queue insertion (OPT-9).
 func (app *Application) detectDuplicateNZB(ctx context.Context, md5, filename string, force bool) (isDuplicate bool, duplicateReason string) {
 	dupReason := ""
-	if md5 != "" {
+	var failedHistoryIDs map[string]bool
+	if app.historyRepo != nil && md5 != "" {
+		results, err := app.historyRepo.Search(ctx, history.SearchOptions{MD5Sum: md5})
+		if err != nil {
+			app.log.Warn("duplicate probe: history search failed", "md5", md5, "err", err)
+		} else {
+			for _, entry := range results {
+				if entry.Status == string(constants.StatusFailed) {
+					if failedHistoryIDs == nil {
+						failedHistoryIDs = make(map[string]bool)
+					}
+					failedHistoryIDs[entry.NzoID] = true
+					continue
+				}
+				isDuplicate = true
+				dupReason = fmt.Sprintf("found in history DB (MD5: %q)", entry.NzoID)
+				break
+			}
+		}
+	}
+	if !isDuplicate && md5 != "" {
 		for _, row := range app.dispatcher.List() {
 			if row.View.Outcome == job.OutcomeFailed || row.View.Outcome == job.OutcomeUnrecoverable {
+				continue
+			}
+			if row.View.Outcome.IsSettled() && failedHistoryIDs[row.ID] {
 				continue
 			}
 			if row.Header.MD5 != "" && row.Header.MD5 == md5 {
 				isDuplicate = true
 				dupReason = "found in active queue (MD5)"
 				break
-			}
-		}
-	}
-	if !isDuplicate && app.historyRepo != nil && md5 != "" {
-		results, err := app.historyRepo.Search(ctx, history.SearchOptions{MD5Sum: md5})
-		if err != nil {
-			app.log.Warn("duplicate probe: history search failed", "md5", md5, "err", err)
-		} else {
-			for _, entry := range results {
-				if entry.Status != string(constants.StatusFailed) {
-					isDuplicate = true
-					dupReason = fmt.Sprintf("found in history DB (MD5: %q)", entry.NzoID)
-					break
-				}
 			}
 		}
 	}
