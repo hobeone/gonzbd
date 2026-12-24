@@ -48,6 +48,7 @@ func runReloadUnderLoad(t *testing.T, app *Application, d time.Duration) {
 	// Unlocked readers of app.downloaderStats / app.downloader (the bug).
 	spin(func() { _ = app.Speed() })
 	spin(func() { _ = app.ServerStatus() })
+	spin(func() { _ = app.InFlightArticles() })
 	// A correctly-locked reader, to prove the harness does not report a false
 	// positive against code that already takes app.mu.
 	spin(func() { app.PauseDownloads() })

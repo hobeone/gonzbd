@@ -95,6 +95,7 @@ type DownloaderStats interface {
 	Speed() float64
 	SpeedLimit() int64
 	ServerStatus() []downloader.ServerSnapshot
+	InFlightArticles() map[string]int
 }
 
 // DiskProbe queries free disk space on a directory path.
@@ -3453,6 +3454,19 @@ func (app *Application) ServerStatus() []downloader.ServerSnapshot {
 	defer app.mu.Unlock()
 	if app.downloaderStats != nil {
 		return app.downloaderStats.ServerStatus()
+	}
+	return nil
+}
+
+// InFlightArticles returns the count of active in-flight article fetches per
+// registered job ID, or nil when the downloader reports no statistics.
+func (app *Application) InFlightArticles() map[string]int {
+	app.mu.Lock()
+	ds := app.downloaderStats
+	app.mu.Unlock()
+	// --- No lock held below this line ---
+	if ds != nil {
+		return ds.InFlightArticles()
 	}
 	return nil
 }

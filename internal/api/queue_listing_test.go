@@ -82,6 +82,7 @@ func TestQueueList_SpeedFields(t *testing.T) {
 	if err := q.SetStatusIf(tj.ID, constants.StatusDownloading, constants.StatusQueued); err != nil {
 		t.Fatalf("SetStatusIf: %v", err)
 	}
+	s.status = apitest.NopApp{Dispatcher: q.disp, SpeedVal: speed, InFlightArticlesVal: map[string]int{tj.ID: 1}}
 
 	got := getQueueLevel(t, s, "")
 	if got.Speed != "2.0 MB/s" {
@@ -344,34 +345,37 @@ func TestQueueStatus(t *testing.T) {
 	t.Parallel()
 	row := func(v job.RenderView) dispatch.Row { return dispatch.Row{ID: "x", View: v} }
 	fetching := job.StateView{State: job.Fetching}
+	active := map[string]int{"x": 1}
 	tests := []struct {
 		name            string
 		rows            []dispatch.Row
 		paused          bool
+		inFlight        map[string]int
 		wantStatus      string
 		wantDownloading bool
 	}{
-		{"empty", nil, false, "Idle", false},
-		{"empty, global pause", nil, true, "Paused", false},
-		{"fetching", []dispatch.Row{row(job.RenderView{StateView: fetching, Running: true})}, false, "Downloading", true},
-		{"global pause outranks fetching", []dispatch.Row{row(job.RenderView{StateView: fetching, Running: true})}, true, "Paused", false},
-		{"at Fetching waiting for a lease", []dispatch.Row{row(job.RenderView{StateView: fetching, Reason: job.NoLease})}, false, "Downloading", false},
-		{"not yet started", []dispatch.Row{row(job.RenderView{Reason: job.NoLease})}, false, "Downloading", false},
-		{"finished Fetching, waiting to move on", []dispatch.Row{row(job.RenderView{State: job.Fetching, Next: job.Assessing})}, false, "Idle", false},
-		{"waiting for a compute slot", []dispatch.Row{row(job.RenderView{State: job.Assessing})}, false, "Idle", false},
-		{"running post-processing", []dispatch.Row{row(job.RenderView{State: job.Extracting, Running: true})}, false, "Idle", false},
-		{"running, Reason not consulted", []dispatch.Row{row(job.RenderView{State: job.Extracting, Running: true, Reason: job.UserPaused})}, false, "Idle", false},
-		{"held", []dispatch.Row{row(job.RenderView{StateView: fetching, Reason: job.UserPaused})}, false, "Paused", false},
-		{"settled", []dispatch.Row{row(job.RenderView{State: job.Fetching, Outcome: job.OutcomeFailed})}, false, "Idle", false},
+		{"empty", nil, false, nil, "Idle", false},
+		{"empty, global pause", nil, true, nil, "Paused", false},
+		{"fetching with in-flight", []dispatch.Row{row(job.RenderView{StateView: fetching, Running: true})}, false, active, "Downloading", true},
+		{"fetching with zero in-flight", []dispatch.Row{row(job.RenderView{StateView: fetching, Running: true})}, false, nil, "Downloading", false},
+		{"global pause outranks fetching", []dispatch.Row{row(job.RenderView{StateView: fetching, Running: true})}, true, active, "Paused", false},
+		{"at Fetching waiting for a lease", []dispatch.Row{row(job.RenderView{StateView: fetching, Reason: job.NoLease})}, false, nil, "Downloading", false},
+		{"not yet started", []dispatch.Row{row(job.RenderView{Reason: job.NoLease})}, false, nil, "Downloading", false},
+		{"finished Fetching, waiting to move on", []dispatch.Row{row(job.RenderView{State: job.Fetching, Next: job.Assessing})}, false, nil, "Idle", false},
+		{"waiting for a compute slot", []dispatch.Row{row(job.RenderView{State: job.Assessing})}, false, nil, "Idle", false},
+		{"running post-processing", []dispatch.Row{row(job.RenderView{State: job.Extracting, Running: true})}, false, nil, "Idle", false},
+		{"running, Reason not consulted", []dispatch.Row{row(job.RenderView{State: job.Extracting, Running: true, Reason: job.UserPaused})}, false, nil, "Idle", false},
+		{"held", []dispatch.Row{row(job.RenderView{StateView: fetching, Reason: job.UserPaused})}, false, nil, "Paused", false},
+		{"settled", []dispatch.Row{row(job.RenderView{State: job.Fetching, Outcome: job.OutcomeFailed})}, false, nil, "Idle", false},
 		{"waiting outranks held", []dispatch.Row{
 			row(job.RenderView{StateView: fetching, Reason: job.UserPaused}),
 			row(job.RenderView{Reason: job.NoLease}),
-		}, false, "Downloading", false},
+		}, false, nil, "Downloading", false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			status, downloading := queueStatus(tt.rows, tt.paused)
+			status, downloading := queueStatus(tt.rows, tt.paused, tt.inFlight)
 			if status != tt.wantStatus || downloading != tt.wantDownloading {
 				t.Errorf("queueStatus = (%q, %v); want (%q, %v)", status, downloading, tt.wantStatus, tt.wantDownloading)
 			}

@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"maps"
 	"time"
 
 	"github.com/hobeone/gonzbd/internal/downloader"
@@ -91,6 +92,7 @@ func (app *Application) runMetricsPush(ctx context.Context) {
 	}
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
+	var prevInFlight map[string]int
 	for {
 		select {
 		case <-ctx.Done():
@@ -107,10 +109,12 @@ func (app *Application) runMetricsPush(ctx context.Context) {
 			var speed float64
 			var limit int64
 			var servers []downloader.ServerSnapshot
+			var inFlight map[string]int
 			if stats != nil {
 				speed = stats.Speed()
 				limit = stats.SpeedLimit()
 				servers = stats.ServerStatus()
+				inFlight = stats.InFlightArticles()
 			}
 			app.emit(Event{
 				Type:          "metrics",
@@ -121,7 +125,9 @@ func (app *Application) runMetricsPush(ctx context.Context) {
 				BandwidthPerc: int(app.bandwidthPerc.Load()),
 				Servers:       servers,
 			})
-			if speed > 0 {
+			inFlightChanged := !maps.Equal(inFlight, prevInFlight)
+			prevInFlight = inFlight
+			if speed > 0 || inFlightChanged {
 				app.emit(Event{Type: "queue_updated"})
 			}
 		}

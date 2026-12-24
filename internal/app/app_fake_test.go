@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"maps"
 	"path/filepath"
 	"sync"
 	"testing"
@@ -29,6 +30,7 @@ type fakeDownloader struct {
 	topOnly          bool
 	propagationDelay time.Duration
 	serverStatus     []downloader.ServerSnapshot
+	inFlight         map[string]int
 	onBeforePause    func()
 	onBeforeResume   func()
 }
@@ -83,6 +85,12 @@ func (f *fakeDownloader) ServerStatus() []downloader.ServerSnapshot {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.serverStatus
+}
+
+func (f *fakeDownloader) InFlightArticles() map[string]int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return maps.Clone(f.inFlight)
 }
 
 func (f *fakeDownloader) Speed() float64 {

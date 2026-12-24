@@ -63,7 +63,7 @@ func TestBuildSlot_NonResidentJob(t *testing.T) {
 			wantBytes, wantPar2Bytes, wantPar2Files)
 	}
 
-	slot := buildSlot(row, j, false, 0, 0, nil, "")
+	slot := buildSlot(row, j, false, 0, 0, nil, "", 0)
 
 	if slot.Bytes != wantBytes {
 		t.Errorf("Bytes = %d, want %d", slot.Bytes, wantBytes)
@@ -84,7 +84,7 @@ func TestBuildSlot_JobWithoutFileTableHasNoCurrentFile(t *testing.T) {
 	_, row := newEvictedJob(t)
 	bare := job.New("bare", "bare.nzb", job.Policy{})
 
-	if got := buildSlot(row, bare, false, 0, 0, nil, "").CurrentFile; got != "" {
+	if got := buildSlot(row, bare, false, 0, 0, nil, "", 0).CurrentFile; got != "" {
 		t.Errorf("CurrentFile = %q, want empty for a job with no file table", got)
 	}
 }
@@ -142,7 +142,7 @@ func TestBuildSlot_FreshOnDemandPar2JobReportsZeroPercent(t *testing.T) {
 	}
 
 	rows := disp.List()
-	slot := buildSlot(rows[0], j, false, 0, 0, nil, "")
+	slot := buildSlot(rows[0], j, false, 0, 0, nil, "", 0)
 
 	if got, want := slot.Bytes, int64(10_000); got != want {
 		t.Errorf("Bytes = %d, want %d (deferred recovery volume must not count)", got, want)
@@ -167,7 +167,7 @@ func TestBuildSlot_DeferredPar2VolumeExcludedAfterDownload(t *testing.T) {
 	ackDone(t, disp, j.ID(), "c1@t")
 
 	rows := disp.List()
-	slot := buildSlot(rows[0], j, false, 0, 0, nil, "")
+	slot := buildSlot(rows[0], j, false, 0, 0, nil, "", 0)
 
 	if got, want := slot.Percentage, 100; got != want {
 		t.Errorf("Percentage = %d, want %d (content complete, deferred volume must not count)", got, want)

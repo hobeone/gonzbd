@@ -143,6 +143,15 @@
 	let unwantedLabel = $derived(slot.labels?.includes('UNWANTED') ?? false);
 	let etaText = $derived(formatETA(slot.eta_seconds ?? 0));
 	let isDownloading = $derived(slot.current_stage === 'download');
+	let inFlightArticles = $derived(slot.in_flight_articles ?? 0);
+	let statusBadgeText = $derived(
+		isDownloading && inFlightArticles > 0 ? `${slot.status} · ${inFlightArticles}` : slot.status
+	);
+	let statusBadgeTitle = $derived(
+		isDownloading && inFlightArticles > 0
+			? `${inFlightArticles} ${inFlightArticles === 1 ? 'article' : 'articles'} in flight`
+			: undefined
+	);
 
 	// All the fields that replaced the single Warning string, combined into
 	// one badge rather than an {:else if} ladder — a ladder would silently
@@ -610,9 +619,10 @@
 	<td class="px-5 py-3.5">
 		<Badge
 			variant={isPaused ? 'outline' : isPostProc ? 'secondary' : 'default'}
-			class="text-[11px] font-semibold px-2 py-0.5 rounded-full"
+			class="text-[11px] font-semibold px-2 py-0.5 rounded-full tabular-nums"
+			title={statusBadgeTitle}
 		>
-			{slot.status}
+			{statusBadgeText}
 		</Badge>
 	</td>
 	<td class="px-5 py-3.5 text-sm">

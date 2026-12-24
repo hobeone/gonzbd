@@ -242,6 +242,20 @@ func (m *dispatchTracker) TriedCounts() map[weak.Pointer[job.Job]]int {
 	return out
 }
 
+// InFlightCounts returns, per instance, the number of active in-flight
+// article fetches. O(in-flight entries).
+func (m *dispatchTracker) InFlightCounts() map[instanceRef]int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := make(map[instanceRef]int)
+	for k, n := range m.inFlight {
+		if n > 0 {
+			out[instanceRef{jobID: k.jobID, inst: k.inst}] += n
+		}
+	}
+	return out
+}
+
 // Len returns the number of tracked entries. Self-locking.
 func (m *dispatchTracker) Len() (tryListLen, inFlightLen int) {
 	m.mu.Lock()

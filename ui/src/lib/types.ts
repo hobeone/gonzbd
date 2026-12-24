@@ -67,6 +67,7 @@ export interface QueueSlot {
 	repair_state: RepairState;
 	current_stage: string;
 	articles_remaining: number;
+	in_flight_articles: number;
 	eta_seconds: number;
 	current_file: string;
 	par2_held?: boolean;

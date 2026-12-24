@@ -85,7 +85,7 @@ func TestAPIContract_QueueResponse(t *testing.T) {
 		"script", "password", "size", "sizeleft", "mb", "mbleft",
 		"bytes", "remaining_bytes", "percentage", "pp",
 		"failed_bytes", "recovery_bytes", "recovery_files", "repair_state",
-		"current_stage", "articles_remaining", "eta_seconds",
+		"current_stage", "articles_remaining", "in_flight_articles", "eta_seconds",
 		"current_file", "progress_verified",
 	}
 	for _, k := range slotKeys {
@@ -100,6 +100,7 @@ func TestAPIContract_QueueResponse(t *testing.T) {
 	assertJSONType[float64](t, slots[0], "bytes", "queue.slots[0]") // JSON numbers are float64
 	assertJSONType[float64](t, slots[0], "remaining_bytes", "queue.slots[0]")
 	assertJSONType[float64](t, slots[0], "percentage", "queue.slots[0]")
+	assertJSONType[float64](t, slots[0], "in_flight_articles", "queue.slots[0]")
 }
 
 // TestAPIContract_QueueJobDetail verifies the per-job detail response (files=1)

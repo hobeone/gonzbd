@@ -4,7 +4,7 @@ run TestQueueList_StatusFromSlots|TestQueueStatus
 [any non-empty queue reads Downloading (#735)]
 file internal/api/queue.go
 --- anchor
-		case v.Running && v.State == job.Fetching:
+		case v.Running && v.State == job.Fetching && inFlight[r.ID] > 0:
 --- replace
 		case r.ID != "":
 --- end
@@ -12,7 +12,7 @@ file internal/api/queue.go
 [a paused job at Fetching counts as downloading (#735)]
 file internal/api/queue.go
 --- anchor
-		case v.Running && v.State == job.Fetching:
+		case v.Running && v.State == job.Fetching && inFlight[r.ID] > 0:
 --- replace
 		case v.State == job.Fetching:
 --- end
@@ -20,9 +20,17 @@ file internal/api/queue.go
 [a running job past Fetching counts as downloading (#735)]
 file internal/api/queue.go
 --- anchor
-		case v.Running && v.State == job.Fetching:
+		case v.Running && v.State == job.Fetching && inFlight[r.ID] > 0:
 --- replace
 		case v.Running:
+--- end
+
+[idle Fetching lease holder counts as actively downloading]
+file internal/api/queue.go
+--- anchor
+		case v.Running && v.State == job.Fetching && inFlight[r.ID] > 0:
+--- replace
+		case v.Running && v.State == job.Fetching:
 --- end
 
 [global pause no longer short-circuits]
