@@ -44,10 +44,11 @@ export interface QueueSlot {
 	/** Why a permanent storage fault stopped the job (R20/R27). Live only
 	 *  for the brief window before the job finalizes into history. */
 	fail_reason?: string;
-	/** Set once at ingest when the NZB's MD5 or filename already existed in
-	 *  the queue, history, or the nzb backup dir. Immutable afterward — it
-	 *  stays true regardless of whether the job is later resumed, so pair it
-	 *  with live queue state (e.g. status) rather than reading it alone. */
+	/** Set once at ingest when the NZB's MD5 already existed in the active
+	 *  queue (excluding failed/unrecoverable attempts) or in a non-Failed
+	 *  history entry. Immutable afterward — it stays true regardless of
+	 *  whether the job is later resumed, so pair it with live queue state
+	 *  (e.g. status) rather than reading it alone. */
 	duplicate_reason?: string;
 	/** A queue-management note, set by three paths: a failed removal of a
 	 *  finalized job from the queue, a job whose job_files structure could not

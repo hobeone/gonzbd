@@ -10,9 +10,8 @@ import (
 	"github.com/hobeone/gonzbd/internal/constants"
 )
 
-// TestIntegration_DuplicateDetection covers the three duplicate triggers:
-// same filename, same MD5 under a different filename, and the NZB backup each
-// one leaves behind.
+// TestIntegration_DuplicateDetection covers MD5 duplicate detection across
+// the active queue and the NZB backup created on each add.
 //
 // PAST FLAKE — read this before assuming a failure here is your change.
 //
@@ -66,14 +65,15 @@ import (
 // a new read-then-write transaction has been added without withWriteTx.
 func TestIntegration_DuplicateDetection(t *testing.T) {
 	t.Parallel()
-	srv := newMockServer(t, nil)
-	// We need a stable directory to check the admin/nzb folder
-	dir := t.TempDir()
-	a := newTestAppWithDir(t, srv.Addr(), dir)
-
 	payload := []byte("dummy content")
 	files := []TestFile{{Name: "duplicate.bin", Payload: payload}}
 	rawNZB := BuildNZB(files)
+	// Serve the file so job 1 completes (writing its MD5 to history) rather
+	// than failing, which is skipped by duplicate detection.
+	srv := newMockServer(t, files)
+	// We need a stable directory to check the admin/nzb folder
+	dir := t.TempDir()
+	a := newTestAppWithDir(t, srv.Addr(), dir)
 
 	// 1. Add first NZB
 	addNZBJob(t, a, rawNZB, "duplicate")
@@ -89,7 +89,7 @@ func TestIntegration_DuplicateDetection(t *testing.T) {
 		t.Errorf("NZB gzip backup missing: %v", err)
 	}
 
-	// 2. Add same NZB again (same filename trigger)
+	// 2. Add same NZB again (same MD5 trigger)
 	job2 := addNZBJob(t, a, rawNZB, "duplicate")
 
 	// 3. Verify it is paused and has duplicate warning

@@ -158,6 +158,7 @@ type Job struct {
 	// Ingest / Queue metadata needed by post-processing stages:
 	Filename      string
 	NZBBackup     string
+	MD5           string
 	Category      string
 	Password      string
 	MetaPasswords []string // MetaPasswords holds all <meta type="password"> entries from the NZB header, tried in order after Password.

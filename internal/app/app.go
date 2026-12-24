@@ -657,15 +657,19 @@ func (app *Application) Speed() float64 {
 	return app.downloaderStats.Speed()
 }
 
-// detectDuplicateNZB checks whether job's MD5 or filename already exists in
-// the active queue, history DB, or the admin/nzb/ backup directory. Returns
-// whether it's a duplicate and the DuplicateReason string AddJob should attach to
-// the job (empty if not a duplicate). Split out of AddJob to isolate the
-// duplicate-detection branching from queue insertion (OPT-9).
-func (app *Application) detectDuplicateNZB(ctx context.Context, md5, filename string, force bool, nzbDir string) (isDuplicate bool, duplicateReason string) {
+// detectDuplicateNZB checks whether the job's MD5 already exists in the
+// active queue (excluding OutcomeFailed and OutcomeUnrecoverable attempts) or
+// in a non-Failed entry in the history DB. filename is used only for logging.
+// Returns whether it's a duplicate and the DuplicateReason string AddJob should
+// attach to the job (empty if not a duplicate). Split out of AddJob to isolate
+// the duplicate-detection branching from queue insertion (OPT-9).
+func (app *Application) detectDuplicateNZB(ctx context.Context, md5, filename string, force bool) (isDuplicate bool, duplicateReason string) {
 	dupReason := ""
 	if md5 != "" {
 		for _, row := range app.dispatcher.List() {
+			if row.View.Outcome == job.OutcomeFailed || row.View.Outcome == job.OutcomeUnrecoverable {
+				continue
+			}
 			if row.Header.MD5 != "" && row.Header.MD5 == md5 {
 				isDuplicate = true
 				dupReason = "found in active queue (MD5)"
@@ -675,16 +679,16 @@ func (app *Application) detectDuplicateNZB(ctx context.Context, md5, filename st
 	}
 	if !isDuplicate && app.historyRepo != nil && md5 != "" {
 		results, err := app.historyRepo.Search(ctx, history.SearchOptions{MD5Sum: md5})
-		if err == nil && len(results) > 0 {
-			isDuplicate = true
-			dupReason = fmt.Sprintf("found in history DB (MD5: %q)", results[0].NzoID)
-		}
-	}
-	if !isDuplicate && filename != "" {
-		base := filepath.Base(filename)
-		if _, err := os.Stat(filepath.Join(nzbDir, base+".gz")); err == nil {
-			isDuplicate = true
-			dupReason = "found in admin/nzb/ backup dir (filename)"
+		if err != nil {
+			app.log.Warn("duplicate probe: history search failed", "md5", md5, "err", err)
+		} else {
+			for _, entry := range results {
+				if entry.Status != string(constants.StatusFailed) {
+					isDuplicate = true
+					dupReason = fmt.Sprintf("found in history DB (MD5: %q)", entry.NzoID)
+					break
+				}
+			}
 		}
 	}
 	if !isDuplicate {
@@ -720,7 +724,7 @@ func (app *Application) AddJob(ctx context.Context, j *job.Job, hdr dispatch.Hea
 		return fmt.Errorf("app: mkdir admin nzb: %w", err)
 	}
 
-	isDuplicate, dupReason := app.detectDuplicateNZB(ctx, hdr.MD5, hdr.Filename, force, nzbDir)
+	isDuplicate, dupReason := app.detectDuplicateNZB(ctx, hdr.MD5, hdr.Filename, force)
 	if isDuplicate {
 		if !force {
 			_ = j.SetIntent(job.IntentPause) //nolint:errcheck // IntentPause is declared, and a cancel latched first rightly wins over this pause
@@ -2578,6 +2582,7 @@ func (app *Application) enqueuePostProc(j *job.Job, hdr dispatch.Header, failMsg
 			Job:                  j,
 			Filename:             hdr.Filename,
 			NZBBackup:            hdr.NZBBackup,
+			MD5:                  hdr.MD5,
 			Category:             hdr.Category,
 			Password:             hdr.Password,
 			MetaPasswords:        readNZBMetaPasswords(gen.AdminDir, hdr.NZBBackup),
