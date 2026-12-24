@@ -25,19 +25,28 @@ async function apiFetch(url: string, init?: RequestInit): Promise<Response> {
 	return res;
 }
 
+async function parseErrorMessage(res: Response, fallback: string): Promise<string> {
+	try {
+		const data: unknown = await res.json();
+		if (
+			typeof data === 'object' &&
+			data !== null &&
+			'error' in data &&
+			typeof data.error === 'string' &&
+			data.error
+		) {
+			return data.error;
+		}
+	} catch {
+		// ignore parse errors
+	}
+	return fallback;
+}
+
 export async function fetchJSON<T>(url: string): Promise<T> {
 	const res = await apiFetch(url);
 	if (!res.ok) {
-		let message = `API ${res.status}: ${res.statusText}`;
-		try {
-			const data = await res.json();
-			if (data && data.error) {
-				message = data.error;
-			}
-		} catch (e) {
-			// ignore parse errors
-		}
-		throw new Error(message);
+		throw new Error(await parseErrorMessage(res, `API ${res.status}: ${res.statusText}`));
 	}
 	return res.json() as Promise<T>;
 }
@@ -105,16 +114,7 @@ export async function setConfig(
 	const url = apiUrl('set_config');
 	const res = await apiFetch(url, { method: 'POST', body: form });
 	if (!res.ok) {
-		let message = `Set Config ${res.status}: ${res.statusText}`;
-		try {
-			const data = await res.json();
-			if (data && data.error) {
-				message = data.error;
-			}
-		} catch (e) {
-			// ignore parse errors
-		}
-		throw new Error(message);
+		throw new Error(await parseErrorMessage(res, `Set Config ${res.status}: ${res.statusText}`));
 	}
 	return res.json() as Promise<StatusResponse>;
 }
@@ -126,16 +126,7 @@ export async function postAction(
 	const url = apiUrl(mode, params);
 	const res = await apiFetch(url, { method: 'POST' });
 	if (!res.ok) {
-		let message = `Action ${res.status}: ${res.statusText}`;
-		try {
-			const data = await res.json();
-			if (data && data.error) {
-				message = data.error;
-			}
-		} catch (e) {
-			// ignore parse errors
-		}
-		throw new Error(message);
+		throw new Error(await parseErrorMessage(res, `Action ${res.status}: ${res.statusText}`));
 	}
 	return res.json() as Promise<StatusResponse>;
 }
@@ -158,7 +149,7 @@ export async function uploadNzb(
 	const url = apiUrl('addfile');
 	const res = await apiFetch(url, { method: 'POST', body: form });
 	if (!res.ok) {
-		throw new Error(`Upload ${res.status}: ${res.statusText}`);
+		throw new Error(await parseErrorMessage(res, `Upload ${res.status}: ${res.statusText}`));
 	}
 	return res.json() as Promise<StatusResponse>;
 }

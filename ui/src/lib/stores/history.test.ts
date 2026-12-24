@@ -46,6 +46,7 @@ import {
 	purgeHistory
 } from './history.svelte';
 import { fetchHistory, postAction } from '#lib/api.js';
+import type { HistoryResponse } from '#lib/types.js';
 import { refreshQueue } from './queue.svelte';
 
 const mockSlots = [
@@ -63,12 +64,7 @@ function mockHistoryOk(slots = mockSlots, total = 2) {
 			last_history_update: 12345,
 			ppslots: 0
 		}
-	} as any);
-}
-
-/** Flush microtask queue so poll() resolves. */
-function flush(): Promise<void> {
-	return new Promise((r) => setTimeout(r, 0));
+	} as unknown as HistoryResponse);
 }
 
 describe('History Store', () => {
@@ -81,7 +77,7 @@ describe('History Store', () => {
 		vi.mocked(fetchHistory).mockResolvedValue({
 			status: true,
 			history: { slots: [], noofslots: 0 }
-		} as any);
+		} as unknown as HistoryResponse);
 		setHistoryPage(0);
 		setHistoryLimit(10);
 		setHistoryFailedOnly(false);
@@ -347,7 +343,7 @@ describe('History Store', () => {
 		vi.clearAllMocks();
 		mockHistoryOk();
 
-		capturedWSHandler!({ event: 'history_updated' });
+		capturedWSHandler({ event: 'history_updated' });
 		await vi.advanceTimersByTimeAsync(0);
 
 		expect(fetchHistory).toHaveBeenCalledTimes(1);

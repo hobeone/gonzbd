@@ -217,9 +217,9 @@ export interface DownloadsConfig {
 }
 
 export interface FullConfig {
-	general: Record<string, any>;
+	general: Record<string, unknown>;
 	downloads: DownloadsConfig;
-	postproc: Record<string, any>;
+	postproc: Record<string, unknown>;
 	servers: ServerConfig[];
 	categories: CategoryConfig[];
 }

@@ -122,7 +122,7 @@ describe('handleGlobalShortcut', () => {
 		registerShortcut({ key: 'a', description: 'Test', action });
 
 		const event = makeKeyEvent('a', {
-			target: { tagName: 'INPUT', isContentEditable: false } as Partial<HTMLElement>
+			target: { tagName: 'INPUT', isContentEditable: false }
 		});
 		handleGlobalShortcut(event);
 
@@ -134,7 +134,7 @@ describe('handleGlobalShortcut', () => {
 		registerShortcut({ key: 'a', description: 'Test', action });
 
 		const event = makeKeyEvent('a', {
-			target: { tagName: 'TEXTAREA', isContentEditable: false } as Partial<HTMLElement>
+			target: { tagName: 'TEXTAREA', isContentEditable: false }
 		});
 		handleGlobalShortcut(event);
 
@@ -146,7 +146,7 @@ describe('handleGlobalShortcut', () => {
 		registerShortcut({ key: 'a', description: 'Test', action });
 
 		const event = makeKeyEvent('a', {
-			target: { tagName: 'DIV', isContentEditable: true } as Partial<HTMLElement>
+			target: { tagName: 'DIV', isContentEditable: true }
 		});
 		handleGlobalShortcut(event);
 
@@ -159,7 +159,7 @@ describe('handleGlobalShortcut', () => {
 
 		const event = makeKeyEvent('n', {
 			ctrlKey: true,
-			target: { tagName: 'INPUT', isContentEditable: false } as Partial<HTMLElement>
+			target: { tagName: 'INPUT', isContentEditable: false }
 		});
 		handleGlobalShortcut(event);
 

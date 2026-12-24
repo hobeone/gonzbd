@@ -28,17 +28,16 @@ let serverPaused = false;
 describe('Navbar following the queue store', () => {
 	beforeEach(() => {
 		serverPaused = false;
-		vi.mocked(postAction).mockImplementation(async (mode: string) => {
+		vi.mocked(postAction).mockImplementation((mode: string) => {
 			if (mode === 'pause') serverPaused = true;
 			if (mode === 'resume') serverPaused = false;
-			return { status: true };
+			return Promise.resolve({ status: true });
 		});
-		vi.mocked(fetchQueue).mockImplementation(
-			async () =>
-				({
-					status: true,
-					queue: { slots: [], noofslots: 0, paused: serverPaused, speed: '0', timeleft: '0:00:00' }
-				}) as never
+		vi.mocked(fetchQueue).mockImplementation(() =>
+			Promise.resolve({
+				status: true,
+				queue: { slots: [], noofslots: 0, paused: serverPaused, speed: '0', timeleft: '0:00:00' }
+			} as never)
 		);
 	});
 

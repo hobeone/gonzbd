@@ -1,14 +1,12 @@
 import { render, screen, fireEvent } from '@testing-library/svelte';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import type { HistoryDetail, HistorySlot } from '#lib/types.js';
 import HistoryTable from './HistoryTable.svelte';
 import {
 	getHistorySlots,
 	getHistory,
 	getHistoryError,
 	deleteHistoryItem,
-	getHistoryPage,
-	getHistoryLimit,
-	setHistoryPage,
 	getHistoryFailedOnly,
 	setHistoryFailedOnly,
 	getHistorySearch,
@@ -49,8 +47,8 @@ describe('HistoryTable', () => {
 
 	beforeEach(() => {
 		vi.clearAllMocks();
-		vi.mocked(getHistorySlots).mockReturnValue(mockSlots as any);
-		vi.mocked(getHistory).mockReturnValue({ noofslots: 1 } as any);
+		vi.mocked(getHistorySlots).mockReturnValue(mockSlots as unknown as HistorySlot[]);
+		vi.mocked(getHistory).mockReturnValue({ noofslots: 1 } as unknown as HistoryDetail);
 		vi.mocked(getHistoryError).mockReturnValue(null);
 		vi.mocked(getHistorySearch).mockReturnValue('');
 		vi.mocked(getHistoryFailedOnly).mockReturnValue(false);
@@ -136,7 +134,7 @@ describe('HistoryTable', () => {
 
 	it('shows empty state when no history', () => {
 		vi.mocked(getHistorySlots).mockReturnValue([]);
-		vi.mocked(getHistory).mockReturnValue({ noofslots: 0 } as any);
+		vi.mocked(getHistory).mockReturnValue({ noofslots: 0 } as unknown as HistoryDetail);
 		render(HistoryTable);
 
 		expect(screen.getByText(/History is empty/i)).toBeInTheDocument();

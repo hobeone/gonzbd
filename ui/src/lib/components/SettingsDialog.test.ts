@@ -1,5 +1,6 @@
-import { render, screen, fireEvent } from '@testing-library/svelte';
+import { render, screen } from '@testing-library/svelte';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import type { ConfigResponse } from '#lib/types.js';
 import SettingsDialog from './SettingsDialog.svelte';
 
 // Mock all config section components to avoid deep render trees.
@@ -63,7 +64,7 @@ describe('SettingsDialog', () => {
 				servers: []
 			}
 		};
-		vi.mocked(fetchConfig).mockResolvedValue(mockConfig as any);
+		vi.mocked(fetchConfig).mockResolvedValue(mockConfig as unknown as ConfigResponse);
 
 		render(SettingsDialog, { props: { open: true } });
 

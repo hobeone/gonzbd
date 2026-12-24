@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import {
 	fetchJSON,
 	fetchQueue,
@@ -15,25 +15,25 @@ import {
 } from './api';
 
 // Mock global fetch
-const mockFetch = vi.fn();
-globalThis.fetch = mockFetch;
+const mockFetch = vi.fn<(input: string, init?: RequestInit) => Promise<Response>>();
+globalThis.fetch = mockFetch as unknown as typeof fetch;
 
-function mockOk(data: any) {
+function mockOk(data: unknown) {
 	mockFetch.mockResolvedValue({
 		ok: true,
 		status: 200,
 		statusText: 'OK',
 		json: () => Promise.resolve(data)
-	});
+	} as Response);
 }
 
-function mockError(status: number, statusText: string, body?: any) {
+function mockError(status: number, statusText: string, body?: unknown) {
 	mockFetch.mockResolvedValue({
 		ok: false,
 		status,
 		statusText,
 		json: () => (body ? Promise.resolve(body) : Promise.reject(new Error('no body')))
-	});
+	} as Response);
 }
 
 describe('API Wrappers', () => {
@@ -71,8 +71,8 @@ describe('API Wrappers', () => {
 			mockOk({ version: '1.0.0' });
 			await fetchJSON('/api?mode=version&output=json');
 			const [, opts] = mockFetch.mock.calls[0];
-			expect(opts.redirect).toBe('manual');
-			expect(new Headers(opts.headers).get('Accept')).toBe('application/json');
+			expect(opts?.redirect).toBe('manual');
+			expect(new Headers(opts?.headers).get('Accept')).toBe('application/json');
 		});
 
 		it('suppresses rejection and triggers auth-expired state on opaqueredirect', async () => {
@@ -83,7 +83,7 @@ describe('API Wrappers', () => {
 				ok: false,
 				status: 0,
 				type: 'opaqueredirect'
-			});
+			} as Response);
 
 			let settled = false;
 			fetchJSON('/api?mode=queue&output=json').then(
@@ -111,7 +111,7 @@ describe('API Wrappers', () => {
 				status: 200,
 				type: 'basic',
 				headers: new Headers({ 'Content-Type': 'text/html; charset=utf-8' })
-			});
+			} as Response);
 
 			let settled = false;
 			fetchJSON('/api?mode=queue&output=json').then(
@@ -254,9 +254,9 @@ describe('API Wrappers', () => {
 			// mode must be in the URL query string for the backend router
 			const parsed = new URL(url, 'http://localhost');
 			expect(parsed.searchParams.get('mode')).toBe('set_config');
-			expect(opts.method).toBe('POST');
+			expect(opts?.method).toBe('POST');
 
-			const body = opts.body as FormData;
+			const body = opts?.body as FormData;
 			expect(body.get('mode')).toBeNull();
 			expect(body.get('section')).toBe('general');
 			expect(body.get('keyword')).toBe('host');
@@ -267,7 +267,7 @@ describe('API Wrappers', () => {
 			mockOk({ status: true });
 			await setConfig('downloads', 'top_only', true);
 
-			const body = mockFetch.mock.calls[0][1].body as FormData;
+			const body = mockFetch.mock.calls[0][1]?.body as FormData;
 			expect(body.get('value')).toBe('true');
 		});
 
@@ -275,7 +275,7 @@ describe('API Wrappers', () => {
 			mockOk({ status: true });
 			await setConfig('general', 'port', 4289);
 
-			const body = mockFetch.mock.calls[0][1].body as FormData;
+			const body = mockFetch.mock.calls[0][1]?.body as FormData;
 			expect(body.get('value')).toBe('4289');
 		});
 
@@ -299,7 +299,7 @@ describe('API Wrappers', () => {
 			const parsed = new URL(url, 'http://localhost');
 			expect(parsed.searchParams.get('mode')).toBe('pause');
 			expect(parsed.searchParams.get('output')).toBe('json');
-			expect(opts.method).toBe('POST');
+			expect(opts?.method).toBe('POST');
 		});
 
 		it('includes additional params', async () => {
@@ -311,7 +311,7 @@ describe('API Wrappers', () => {
 			expect(parsed.searchParams.get('mode')).toBe('queue');
 			expect(parsed.searchParams.get('name')).toBe('delete');
 			expect(parsed.searchParams.get('value')).toBe('abc123');
-			expect(opts.method).toBe('POST');
+			expect(opts?.method).toBe('POST');
 		});
 	});
 
@@ -331,9 +331,9 @@ describe('API Wrappers', () => {
 			// mode must be in the URL query string for the backend router
 			const parsed = new URL(url, 'http://localhost');
 			expect(parsed.searchParams.get('mode')).toBe('addfile');
-			expect(opts.method).toBe('POST');
+			expect(opts?.method).toBe('POST');
 
-			const body = opts.body as FormData;
+			const body = opts?.body as FormData;
 			expect(body.get('mode')).toBeNull();
 			expect(body.get('nzbfile')).toBeInstanceOf(File);
 		});
@@ -343,6 +343,13 @@ describe('API Wrappers', () => {
 			const file = new File(['big'], 'big.nzb');
 
 			await expect(uploadNzb(file)).rejects.toThrow('Upload 413: Payload Too Large');
+		});
+
+		it('extracts error field from JSON error body on upload failure', async () => {
+			mockError(400, 'Bad Request', { status: false, error: 'parse NZB: bad' });
+			const file = new File(['bad'], 'bad.nzb');
+
+			await expect(uploadNzb(file)).rejects.toThrow('parse NZB: bad');
 		});
 	});
 

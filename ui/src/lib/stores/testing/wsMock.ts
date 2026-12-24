@@ -1,7 +1,8 @@
 import { vi } from 'vitest';
+import type { WSEvent } from '../websocket.svelte';
 
-export const capturedWSHandlers = new Set<(event: any) => void>();
-export const capturedWSHandler = (event: any) => {
+export const capturedWSHandlers = new Set<(event: WSEvent) => void>();
+export const capturedWSHandler = (event: WSEvent) => {
 	capturedWSHandlers.forEach((h) => h(event));
 };
 
@@ -17,7 +18,7 @@ export function resetWSMock() {
 
 export function createWSMock() {
 	return {
-		subscribeWS: vi.fn((handler: (event: any) => void) => {
+		subscribeWS: vi.fn((handler: (event: WSEvent) => void) => {
 			capturedWSHandlers.add(handler);
 			return vi.fn(() => {
 				capturedWSHandlers.delete(handler);

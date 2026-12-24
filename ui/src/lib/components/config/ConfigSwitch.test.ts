@@ -31,7 +31,7 @@ describe('ConfigSwitch', () => {
 			value: true,
 			label: 'Top-only'
 		});
-		const checkbox = screen.getByLabelText('Top-only') as HTMLInputElement;
+		const checkbox = screen.getByLabelText<HTMLInputElement>('Top-only');
 		expect(checkbox.checked).toBe(true);
 	});
 

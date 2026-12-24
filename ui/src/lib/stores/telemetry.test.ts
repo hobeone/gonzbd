@@ -5,10 +5,13 @@ vi.mock('#lib/api.js', () => ({
 	postAction: vi.fn()
 }));
 
-let capturedWSHandler: ((event: any) => void) | null = null;
+import type { ServerSnapshot } from '#lib/types.js';
+import type { WSEvent } from './websocket.svelte';
+
+let capturedWSHandler: ((event: WSEvent) => void) | null = null;
 const unsubscribeMock = vi.fn();
 vi.mock('./websocket.svelte', () => ({
-	subscribeWS: vi.fn((handler: (event: any) => void) => {
+	subscribeWS: vi.fn((handler: (event: WSEvent) => void) => {
 		capturedWSHandler = handler;
 		return unsubscribeMock;
 	})
@@ -71,9 +74,32 @@ describe('Telemetry Store', () => {
 			servers: [
 				{
 					name: 'Server1',
+					host: 'news.example.com',
+					port: 563,
+					ssl: true,
+					priority: 0,
+					pipelining: 1,
+					max_connections: 10,
+					active_conns: 1,
 					active: true,
-					connections: [{ id: 1, active: true, article: 'art1' }]
-				}
+					enabled: true,
+					optional: false,
+					required: false,
+					penalty_until: 0,
+					bps: 1048576,
+					total_bytes: 5242880,
+					connections: [
+						{
+							index: 1,
+							article_id: 'art1',
+							subject: 'test.rar',
+							bytes: 500000,
+							since_unix: 1700000000,
+							in_flight: 1,
+							connected: true
+						}
+					]
+				} satisfies ServerSnapshot
 			]
 		});
 
