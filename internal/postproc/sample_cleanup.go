@@ -103,6 +103,7 @@ func (s *SampleCleanupStage) Run(ctx context.Context, job *Job) error {
 		return nil
 	}
 
+	removed := 0
 	for _, p := range samples {
 		if ctx.Err() != nil {
 			return ctx.Err()
@@ -112,7 +113,11 @@ func (s *SampleCleanupStage) Run(ctx context.Context, job *Job) error {
 			logf(ctx, log, job, slog.LevelWarn, "remove %s: %v", absPath, err)
 			continue
 		}
+		removed++
 		logf(ctx, log, job, slog.LevelInfo, "removed sample %s", absPath)
+	}
+	if removed > 0 {
+		cleanupEmptyDirs(root)
 	}
 	return nil
 }
