@@ -331,3 +331,78 @@ func TestDownloader_RegisteredRejectsACollectedUnregisteredInstance(t *testing.T
 		t.Error("registered reported a collected, unregistered instance as registered")
 	}
 }
+
+// TestDownloader_InFlightArticlesCountsOnlyRegisteredInstances pins that
+// InFlightArticles aggregates active articles per registered job ID and
+// ignores entries from a superseded or deregistered job instance.
+func TestDownloader_InFlightArticlesCountsOnlyRegisteredInstances(t *testing.T) {
+	t.Parallel()
+	disp, req, retry := staleRequest(t)
+	d := New(disp, []*Server{unreachableServer()}, nil, Options{}, slog.New(slog.DiscardHandler))
+
+	// Empty state returns a non-nil empty map.
+	if got := d.InFlightArticles(); got == nil || len(got) != 0 {
+		t.Fatalf("empty InFlightArticles() = %#v; want non-nil empty map", got)
+	}
+
+	j2 := bareJob("j2")
+	addTestJob(t, disp, j2, nil)
+	removed := req.job // superseded instance under "j1"
+	unregistered := bareJob("j-unregistered")
+
+	d.tracker.Lock()
+	// Two articles in flight on retry ("j1"), plus one stale article on the
+	// superseded instance under the same ID.
+	d.tracker.IncrementInFlightLocked(keyFor(retry, 0))
+	d.tracker.IncrementInFlightLocked(keyFor(retry, 1))
+	d.tracker.IncrementInFlightLocked(keyFor(removed, 0))
+	// Three articles in flight on j2.
+	d.tracker.IncrementInFlightLocked(keyFor(j2, 0))
+	d.tracker.IncrementInFlightLocked(keyFor(j2, 1))
+	d.tracker.IncrementInFlightLocked(keyFor(j2, 2))
+	// One article on an unregistered job.
+	d.tracker.IncrementInFlightLocked(keyFor(unregistered, 0))
+	d.tracker.Unlock()
+
+	got := d.InFlightArticles()
+	if len(got) != 2 || got["j1"] != 2 || got["j2"] != 3 {
+		t.Errorf("InFlightArticles() = %v; want map[j1:2 j2:3]", got)
+	}
+}
+
+// TestDownloader_StopClearsBufferedInFlightArticles pins that Stop clears
+// tracker in-flight entries left by requests still buffered in workCh when the
+// workers exit, so InFlightArticles reports empty while a reload drains before
+// swapping downloaders.
+func TestDownloader_StopClearsBufferedInFlightArticles(t *testing.T) {
+	t.Parallel()
+	disp := newTestDispatcher(t)
+	j := bareJob("j1")
+	addTestJob(t, disp, j, nil)
+
+	// Disabled server allocates workCh without spawning workers, so a buffered
+	// request stays in workCh across Stop just as unhandled buffered requests do
+	// when live workers exit on context cancel.
+	srv := checkedServer(config.ServerConfig{Name: "s1", Enable: false, Host: "127.0.0.1", Port: 1, Connections: 1})
+	d := New(disp, []*Server{srv}, nil, Options{}, slog.New(slog.DiscardHandler))
+	if err := d.Start(t.Context()); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+
+	req := &articleRequest{job: j, artIdx: 0}
+	d.tracker.Lock()
+	d.tracker.IncrementInFlightLocked(keyFor(j, 0))
+	d.tracker.Unlock()
+	d.workCh["s1"] <- req
+
+	if got := d.InFlightArticles(); got["j1"] != 1 {
+		t.Fatalf("before Stop: InFlightArticles() = %v; want j1=1", got)
+	}
+
+	if err := d.Stop(); err != nil {
+		t.Fatalf("Stop: %v", err)
+	}
+	if got := d.InFlightArticles(); len(got) != 0 {
+		t.Errorf("after Stop: InFlightArticles() = %v; want empty", got)
+	}
+}

@@ -40,7 +40,7 @@ func TestBuildSlot_ProgressVerified(t *testing.T) {
 	if j.AllVerified() {
 		t.Fatal("fixture guard: seeded job reports AllVerified")
 	}
-	if slot := buildSlot(row, j, false, 0, 0, nil, ""); slot.ProgressVerified {
+	if slot := buildSlot(row, j, false, 0, 0, nil, "", 0); slot.ProgressVerified {
 		t.Error("ProgressVerified = true for a job whose files are all unverified")
 	}
 	for fi := range 2 {
@@ -48,7 +48,7 @@ func TestBuildSlot_ProgressVerified(t *testing.T) {
 			t.Fatalf("InstallFileVerification(%d): %v", fi, err)
 		}
 	}
-	if slot := buildSlot(row, j, false, 0, 0, nil, ""); !slot.ProgressVerified {
+	if slot := buildSlot(row, j, false, 0, 0, nil, "", 0); !slot.ProgressVerified {
 		t.Error("ProgressVerified = false after every file was verified")
 	}
 }
@@ -60,7 +60,7 @@ func TestBuildSlot_ProgressVerified_PartiallyVerified(t *testing.T) {
 	if _, err := j.InstallFileVerification(job.FileVerification{FileIdx: 0}); err != nil {
 		t.Fatalf("InstallFileVerification: %v", err)
 	}
-	if slot := buildSlot(row, j, false, 0, 0, nil, ""); slot.ProgressVerified {
+	if slot := buildSlot(row, j, false, 0, 0, nil, "", 0); slot.ProgressVerified {
 		t.Error("ProgressVerified = true with file 1 still unverified")
 	}
 }
@@ -74,7 +74,7 @@ func TestBuildSlot_ProgressVerified_FreshJob(t *testing.T) {
 		t.Fatalf("AttachContent: %v", err)
 	}
 	row := dispatch.Row{ID: "f1", Header: dispatch.Header{Name: "f.nzb", Bytes: 10}}
-	if slot := buildSlot(row, j, false, 0, 0, nil, ""); !slot.ProgressVerified {
+	if slot := buildSlot(row, j, false, 0, 0, nil, "", 0); !slot.ProgressVerified {
 		t.Error("ProgressVerified = false for a freshly ingested job")
 	}
 }
@@ -87,7 +87,7 @@ func TestBuildSlot_ProgressVerified_NoProgress(t *testing.T) {
 	t.Parallel()
 	j := job.New("np", "np.nzb", job.Policy{})
 	row := dispatch.Row{ID: "np", Header: dispatch.Header{Name: "np.nzb", Bytes: 300}}
-	if slot := buildSlot(row, j, false, 0, 0, nil, ""); !slot.ProgressVerified {
+	if slot := buildSlot(row, j, false, 0, 0, nil, "", 0); !slot.ProgressVerified {
 		t.Error("ProgressVerified = false for a job with no progress record")
 	}
 	if got := buildQueueFiles(j); len(got) != 0 {
@@ -99,7 +99,7 @@ func TestBuildSlot_ProgressVerified_NoProgress(t *testing.T) {
 func TestBuildSlot_ProgressVerified_JobGone(t *testing.T) {
 	t.Parallel()
 	row := dispatch.Row{ID: "gone", Header: dispatch.Header{Name: "g.nzb", Bytes: 300}}
-	if slot := buildSlot(row, nil, false, 0, 0, nil, ""); !slot.ProgressVerified {
+	if slot := buildSlot(row, nil, false, 0, 0, nil, "", 0); !slot.ProgressVerified {
 		t.Error("ProgressVerified = false for a row with no job")
 	}
 }

@@ -130,6 +130,7 @@
 
 	let percentage = $derived(parseFloat(slot.percentage) || 0);
 	let isPaused = $derived(slot.status === 'Paused');
+	let isUserPaused = $derived(slot.user_paused);
 	let isPostProc = $derived(
 		['Verifying', 'Repairing', 'Extracting', 'Moving', 'Running'].includes(slot.status)
 	);
@@ -139,20 +140,30 @@
 	let hasFailed = $derived(slot.failed_bytes > 0);
 	// The backend labels the job whether it is still blocked or already
 	// approved, and the label does not say which. Only the user's resume
-	// approves, so the hint offers resume when the job is paused.
+	// approves, so the hint offers resume when the job itself is paused
+	// (user_paused).
 	let unwantedLabel = $derived(slot.labels?.includes('UNWANTED') ?? false);
 	let etaText = $derived(formatETA(slot.eta_seconds ?? 0));
 	let isDownloading = $derived(slot.current_stage === 'download');
+	let inFlightArticles = $derived(slot.in_flight_articles ?? 0);
+	let statusBadgeText = $derived(
+		isDownloading && inFlightArticles > 0 ? `${slot.status} · ${inFlightArticles}` : slot.status
+	);
+	let statusBadgeTitle = $derived(
+		isDownloading && inFlightArticles > 0
+			? `${inFlightArticles} ${inFlightArticles === 1 ? 'article' : 'articles'} in flight`
+			: undefined
+	);
 
 	// All the fields that replaced the single Warning string, combined into
 	// one badge rather than an {:else if} ladder — a ladder would silently
 	// hide every reason but the first-matched, recreating in Svelte the same
 	// clobbering the backend split was written to eliminate. duplicate_reason
-	// is included unconditionally rather than gated on isPaused: it names a
+	// is included unconditionally rather than gated on user_paused: it names a
 	// permanent ingest-time fact ("this WAS a duplicate"), which stays true
 	// and worth showing whether or not the job is currently paused — unlike
 	// WarningsBanner's "added in paused state" headline, which is a claim
-	// about CURRENT state and does need that gate.
+	// about CURRENT state and requires both user_paused and Paused status.
 	//
 	// Deduplicated by text: stall_reason and a redundant field can carry the
 	// identical sentence (e.g. a fixture, or a fault whose wording matches an
@@ -365,11 +376,13 @@
 	async function togglePause() {
 		acting = true;
 		try {
-			if (isPaused) {
+			if (isUserPaused) {
 				await resumeJob(slot.nzo_id);
 			} else {
 				await pauseJob(slot.nzo_id);
 			}
+		} catch (err) {
+			showToast(err instanceof Error ? err.message : String(err));
 		} finally {
 			acting = false;
 		}
@@ -556,7 +569,7 @@
 				<Badge
 					variant="outline"
 					class="shrink-0 text-[10px] font-bold text-amber-500 border-amber-500/40"
-					title={isPaused
+					title={isUserPaused
 						? 'This job names a file with an unwanted extension. Resume to allow it.'
 						: 'This job names a file with an unwanted extension.'}
 					data-testid="unwanted-label"
@@ -610,9 +623,10 @@
 	<td class="px-5 py-3.5">
 		<Badge
 			variant={isPaused ? 'outline' : isPostProc ? 'secondary' : 'default'}
-			class="text-[11px] font-semibold px-2 py-0.5 rounded-full"
+			class="text-[11px] font-semibold px-2 py-0.5 rounded-full tabular-nums"
+			title={statusBadgeTitle}
 		>
-			{slot.status}
+			{statusBadgeText}
 		</Badge>
 	</td>
 	<td class="px-5 py-3.5 text-sm">
@@ -649,9 +663,9 @@
 				}}
 				disabled={acting}
 				class="rounded-full text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
-				title={isPaused ? 'Resume' : 'Pause'}
+				title={isUserPaused ? 'Resume' : 'Pause'}
 			>
-				{#if isPaused}
+				{#if isUserPaused}
 					<Play class="size-3.5 fill-current" />
 				{:else}
 					<Pause class="size-3.5 fill-current" />
@@ -798,13 +812,15 @@
 						</select>
 					</div>
 				</div>
-				{#if isActive}
+				{#if slot.progress_verified && (slot.articles_remaining ?? 0) > 0}
 					<div>
 						<span class="text-m3-primary text-[10px] font-bold uppercase tracking-wider"
 							>Articles Left</span
 						>
-						<div class="font-bold font-mono mt-0.5">{slot.articles_remaining ?? 0}</div>
+						<div class="font-bold font-mono mt-0.5">{slot.articles_remaining}</div>
 					</div>
+				{/if}
+				{#if isActive}
 					{#if etaText}
 						<div>
 							<span class="text-m3-primary text-[10px] font-bold uppercase tracking-wider">ETA</span

@@ -3,9 +3,11 @@ package app
 import "testing"
 
 // TestPauseResumeDownloads_BroadcastQueueUpdated pins that a global pause or
-// resume pushes a queue update. The metrics tick only emits one while speed is
-// above zero, and a pause drops speed to zero, so without this broadcast
-// nothing tells a connected UI that the paused flag it last polled is stale.
+// resume pushes a queue update. The metrics tick emits only while speed is
+// above zero or the per-job in-flight counts change, and pausing with nothing
+// in flight, or resuming with nothing to dispatch, produces neither, so
+// without this broadcast nothing tells a connected UI that the paused flag it
+// last polled is stale.
 func TestPauseResumeDownloads_BroadcastQueueUpdated(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

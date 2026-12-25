@@ -29,6 +29,8 @@ type NopApp struct {
 	ServerSnapshotsVal []downloader.ServerSnapshot
 	// StallReasonsVal is what StallReasons reports, keyed by job ID.
 	StallReasonsVal map[string]string
+	// InFlightArticlesVal is what InFlightArticles reports, keyed by job ID.
+	InFlightArticlesVal map[string]int
 	// ReevaluatedVal counts ReevaluateStalls calls when non-nil, so a test can
 	// assert the API asked for one rather than only that it did not crash.
 	ReevaluatedVal *atomic.Int64
@@ -189,6 +191,11 @@ func (n NopApp) StallReasons() map[string]string {
 // StallReason returns one job's configured stall state, or the zero value.
 func (n NopApp) StallReason(jobID string) app.StallInfo {
 	return app.StallInfo{Reason: n.StallReasonsVal[jobID]}
+}
+
+// InFlightArticles returns the configured per-job in-flight article counts.
+func (n NopApp) InFlightArticles() map[string]int {
+	return n.InFlightArticlesVal
 }
 
 // BinaryVersionsInfo is a stub.

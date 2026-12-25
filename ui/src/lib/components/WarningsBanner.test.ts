@@ -37,8 +37,8 @@ describe('WarningsBanner', () => {
 
 	it('shows duplicate NZB banner when queue has duplicate reasons', () => {
 		vi.mocked(getQueueSlots).mockReturnValue([
-			{ nzo_id: '1', status: 'Paused', duplicate_reason: 'Duplicate NZB' },
-			{ nzo_id: '2', status: 'Paused', duplicate_reason: 'Duplicate NZB' }
+			{ nzo_id: '1', status: 'Paused', user_paused: true, duplicate_reason: 'Duplicate NZB' },
+			{ nzo_id: '2', status: 'Paused', user_paused: true, duplicate_reason: 'Duplicate NZB' }
 		] as unknown as QueueSlot[]);
 		render(WarningsBanner);
 
@@ -50,19 +50,21 @@ describe('WarningsBanner', () => {
 		// ingest_anomaly and duplicate_reason are independent fields now, so a
 		// job that is both must not be dropped from either count.
 		vi.mocked(getQueueSlots).mockReturnValue([
-			{ nzo_id: '1', status: 'Paused', duplicate_reason: 'Duplicate NZB' },
+			{ nzo_id: '1', status: 'Paused', user_paused: true, duplicate_reason: 'Duplicate NZB' },
 			{
 				nzo_id: '2',
 				status: 'Paused',
+				user_paused: true,
 				ingest_anomaly: 'NZB had malformed segments discarded at ingest: 1 unusable message-id',
 				duplicate_reason: 'Duplicate NZB'
 			},
 			{
 				nzo_id: '3',
 				status: 'Paused',
+				user_paused: true,
 				ingest_anomaly: 'NZB had malformed segments discarded at ingest: 2 empty message-id'
 			},
-			{ nzo_id: '4', status: 'Paused' }
+			{ nzo_id: '4', status: 'Paused', user_paused: true }
 		] as unknown as QueueSlot[]);
 		render(WarningsBanner);
 
@@ -74,11 +76,17 @@ describe('WarningsBanner', () => {
 		// A forced duplicate is added and left running, so counting it under
 		// "added in paused state" would be a false statement about the queue.
 		vi.mocked(getQueueSlots).mockReturnValue([
-			{ nzo_id: '1', status: 'Paused', duplicate_reason: 'Duplicate NZB' },
-			{ nzo_id: '2', status: 'Downloading', duplicate_reason: 'Duplicate NZB (Forced)' },
+			{ nzo_id: '1', status: 'Paused', user_paused: true, duplicate_reason: 'Duplicate NZB' },
+			{
+				nzo_id: '2',
+				status: 'Downloading',
+				user_paused: false,
+				duplicate_reason: 'Duplicate NZB (Forced)'
+			},
 			{
 				nzo_id: '3',
 				status: 'Downloading',
+				user_paused: false,
 				ingest_anomaly: 'NZB had malformed segments discarded at ingest: 1 empty message-id',
 				duplicate_reason: 'Duplicate NZB (Forced)'
 			}
@@ -90,12 +98,15 @@ describe('WarningsBanner', () => {
 
 	it('excludes a forced duplicate the user paused after the fact', () => {
 		// duplicate_reason is never cleared, so a forced duplicate the user
-		// later pauses (or a whole-queue pause) has status === 'Paused' with
-		// duplicate_reason still 'Duplicate NZB (Forced)'. Status alone can't
-		// tell that apart from a genuine "added in paused state" duplicate —
-		// only the exact reason text can.
+		// later pauses has user_paused true with duplicate_reason still
+		// 'Duplicate NZB (Forced)'. Only the exact reason text distinguishes it.
 		vi.mocked(getQueueSlots).mockReturnValue([
-			{ nzo_id: '1', status: 'Paused', duplicate_reason: 'Duplicate NZB (Forced)' }
+			{
+				nzo_id: '1',
+				status: 'Paused',
+				user_paused: true,
+				duplicate_reason: 'Duplicate NZB (Forced)'
+			}
 		] as unknown as QueueSlot[]);
 		render(WarningsBanner);
 
@@ -105,11 +116,24 @@ describe('WarningsBanner', () => {
 	it('stops counting a duplicate once the user resumes it', () => {
 		// duplicate_reason is never cleared once set, so resuming a
 		// duplicate-flagged job still carries it. The banner must key off
-		// pause state, not the field's presence alone, or resuming never
-		// makes it go away — which was the reported bug: the only control
-		// offered (unpause) did nothing to this banner.
+		// per-job pause intent, not status alone, so a global pause does not
+		// re-count an already-resumed duplicate.
 		vi.mocked(getQueueSlots).mockReturnValue([
-			{ nzo_id: '1', status: 'Downloading', duplicate_reason: 'Duplicate NZB' }
+			{ nzo_id: '1', status: 'Downloading', user_paused: false, duplicate_reason: 'Duplicate NZB' },
+			{ nzo_id: '2', status: 'Paused', user_paused: false, duplicate_reason: 'Duplicate NZB' }
+		] as unknown as QueueSlot[]);
+		const { container } = render(WarningsBanner);
+
+		expect(screen.queryByText('Duplicate NZBs found:')).not.toBeInTheDocument();
+		expect(container.querySelector('.rounded-lg')).toBeNull();
+	});
+
+	it('does not count a duplicate paused mid-postproc while still running', () => {
+		// Pausing during post-processing sets user_paused immediately while the
+		// current step keeps running (e.g. Extracting). Require both user_paused
+		// and status === 'Paused'.
+		vi.mocked(getQueueSlots).mockReturnValue([
+			{ nzo_id: '1', status: 'Extracting', user_paused: true, duplicate_reason: 'Duplicate NZB' }
 		] as unknown as QueueSlot[]);
 		const { container } = render(WarningsBanner);
 

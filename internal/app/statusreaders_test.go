@@ -98,6 +98,36 @@ func TestServerStatus_DelegatesToDownloaderStats(t *testing.T) {
 	}
 }
 
+func TestInFlightArticles_NilDownloaderStats(t *testing.T) {
+	t.Parallel()
+	cfg := testConfig(t.TempDir(), t.TempDir(), t.TempDir())
+	app, err := New(cfg, nil, WithDownloader(downloaderOnly{}))
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+
+	if got := app.InFlightArticles(); got != nil {
+		t.Errorf("InFlightArticles() with no DownloaderStats: got %v, want nil", got)
+	}
+}
+
+func TestInFlightArticles_DelegatesToDownloaderStats(t *testing.T) {
+	t.Parallel()
+	cfg := testConfig(t.TempDir(), t.TempDir(), t.TempDir())
+	fd := newFakeDownloader()
+	fd.inFlight = map[string]int{"job-1": 7}
+
+	app, err := New(cfg, nil, WithDownloader(fd))
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+
+	got := app.InFlightArticles()
+	if len(got) != 1 || got["job-1"] != 7 {
+		t.Errorf("InFlightArticles() = %v, want map[job-1:7]", got)
+	}
+}
+
 // TestHandleLowDisk_PausesDownloader pins that handleLowDisk pauses the
 // downloader, here an injected fake, when free disk space drops below the
 // threshold.

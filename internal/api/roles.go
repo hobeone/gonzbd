@@ -75,6 +75,10 @@ type StatusReporter interface {
 	// StallReasons returns each parked job's stall reason, keyed by job ID.
 	// Snapshotted once per request for the same reason DirectUnpackStatuses is.
 	StallReasons() map[string]string
+	// InFlightArticles returns the count of active in-flight article fetches
+	// per job ID. Snapshotted once per request so queueList reads the
+	// downloader tracker once rather than once per job.
+	InFlightArticles() map[string]int
 	// StallReason returns one job's stall state, for the single-job detail
 	// endpoint. Separate from the map above so the drawer does not build a
 	// snapshot of every job in the queue to read one entry out of it.

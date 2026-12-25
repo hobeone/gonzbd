@@ -14,18 +14,19 @@
 	// duplicate_reason is set once at ingest and never cleared — it stays
 	// true forever that the job WAS a duplicate when it arrived, regardless
 	// of what happens to it afterward. So "added in paused state" is a claim
-	// about the CURRENT state, made by combining that immutable fact with
-	// live status: status === 'Paused' is what stops counting a job once the
-	// user resumes it.
+	// about CURRENT state, made by combining that immutable fact with both
+	// user_paused and status === 'Paused': a global pause leaves user_paused
+	// false so it does not re-count an already-resumed duplicate, and pausing
+	// a job mid-postproc sets user_paused while it is still running (e.g.
+	// Extracting) so status === 'Paused' keeps it uncounted until it stops.
 	//
 	// The "(Forced)" exclusion is still needed explicitly: a forced
-	// duplicate is added running, but the user can pause it (or the whole
-	// queue) afterward, which makes status === 'Paused' true for a job that
-	// was never "added in paused state" — status alone cannot tell "paused
-	// because it arrived that way" from "paused later by the user".
+	// duplicate is added running, but the user can pause it afterward, which
+	// makes user_paused true for a job that was never "added in paused state".
 	let duplicateCount = $derived(
-		getQueueSlots().filter((s) => s.status === 'Paused' && s.duplicate_reason === 'Duplicate NZB')
-			.length
+		getQueueSlots().filter(
+			(s) => s.user_paused && s.status === 'Paused' && s.duplicate_reason === 'Duplicate NZB'
+		).length
 	);
 
 	async function handleClear() {

@@ -607,6 +607,7 @@ func (d *Downloader) Stop() error {
 	d.log.Debug("stopping")
 	d.cancel()
 	d.wg.Wait()
+	d.tracker.ClearInFlight()
 	close(d.completions)
 	d.log.Info("stopped")
 	return nil
@@ -969,6 +970,21 @@ func (d *Downloader) ServerStatus() []ServerSnapshot {
 // SpeedLimit returns the current speed limit in bytes/sec.
 // Returns 0 when unlimited.
 func (d *Downloader) SpeedLimit() int64 { return int64(d.limiter.Rate()) }
+
+// InFlightArticles returns the count of active in-flight article fetches per
+// registered job ID. Entries belonging to a superseded or deregistered job
+// instance are excluded so a late fetch for a removed instance cannot mark a
+// retry active.
+func (d *Downloader) InFlightArticles() map[string]int {
+	counts := d.tracker.InFlightCounts()
+	out := make(map[string]int, len(counts))
+	for ref, n := range counts {
+		if d.registered(ref) {
+			out[ref.jobID] += n
+		}
+	}
+	return out
+}
 
 // CancelJob stops tracking for the job registered under jobID and reaps the
 // tracker (reapTracker).

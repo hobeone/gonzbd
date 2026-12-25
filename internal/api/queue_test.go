@@ -495,10 +495,12 @@ func TestQueueList_NotPausedKeepsDownloadingStatus(t *testing.T) {
 	s, q := testQueueServer(t)
 	job := addTestJob(t, q, testAddOptions{Filename: "job.nzb"})
 
-	// Simulate the dispatcher having marked this job as Downloading.
+	// Simulate the dispatcher having marked this job as Downloading with an
+	// active in-flight fetch.
 	if err := q.SetStatusIf(job.ID, constants.StatusDownloading, constants.StatusQueued); err != nil {
 		t.Fatalf("SetStatusIf: %v", err)
 	}
+	s.status = apitest.NopApp{Dispatcher: q.disp, InFlightArticlesVal: map[string]int{job.ID: 1}}
 
 	// Queue is NOT paused — status should remain Downloading.
 	rr := apiGet(t, s.Handler(), "/api?mode=queue&apikey="+testAPIKey)
@@ -591,6 +593,7 @@ func TestQueueList_InProgressFields_Downloading(t *testing.T) {
 	if err := q.SetStatusIf(job.ID, constants.StatusDownloading, constants.StatusQueued); err != nil {
 		t.Fatalf("SetStatusIf: %v", err)
 	}
+	s.status = apitest.NopApp{Dispatcher: q.disp, SpeedVal: speed, InFlightArticlesVal: map[string]int{job.ID: 1}}
 
 	rr := apiGet(t, s.Handler(), "/api?mode=queue&apikey="+testAPIKey)
 	if rr.Code != http.StatusOK {
@@ -1654,9 +1657,10 @@ func TestQueueList_PostProcJobsVisible(t *testing.T) {
 	t.Parallel()
 	s, q := testQueueServer(t)
 
-	// Add two jobs: one normal, one in post-processing.
+	// Add two jobs: one normal (actively transferring), one in post-processing.
 	normalJob := addTestJob(t, q, testAddOptions{Filename: "normal.nzb"})
 	ppJob := addTestJob(t, q, testAddOptions{Filename: "postproc.nzb"})
+	s.status = apitest.NopApp{Dispatcher: q.disp, InFlightArticlesVal: map[string]int{normalJob.ID: 1}}
 
 	// Mark ppJob as post-processing (sets PostProc=true, Status=Verifying).
 	_ = q.SetStatus(ppJob.ID, constants.StatusDownloading)
@@ -2806,7 +2810,7 @@ func TestFilterQueueSlots(t *testing.T) {
 
 	t.Run("no filters returns everything", func(t *testing.T) {
 		t.Parallel()
-		slots := s.filterQueueSlots(rows, "", "", "", false, 0, duStatuses, nil)
+		slots := s.filterQueueSlots(rows, "", "", "", false, 0, duStatuses, nil, nil)
 		if len(slots) != 3 {
 			t.Fatalf("len(slots) = %d, want 3", len(slots))
 		}
@@ -2814,7 +2818,7 @@ func TestFilterQueueSlots(t *testing.T) {
 
 	t.Run("category filter", func(t *testing.T) {
 		t.Parallel()
-		slots := s.filterQueueSlots(rows, "movies", "", "", false, 0, duStatuses, nil)
+		slots := s.filterQueueSlots(rows, "movies", "", "", false, 0, duStatuses, nil, nil)
 		if len(slots) != 1 || slots[0].NzoID != "job3" {
 			t.Fatalf("filterQueueSlots(category=movies, nil) = %+v, want only job3", slots)
 		}
@@ -2822,7 +2826,7 @@ func TestFilterQueueSlots(t *testing.T) {
 
 	t.Run("status filter", func(t *testing.T) {
 		t.Parallel()
-		slots := s.filterQueueSlots(rows, "", string(constants.StatusPaused), "", false, 0, duStatuses, nil)
+		slots := s.filterQueueSlots(rows, "", string(constants.StatusPaused), "", false, 0, duStatuses, nil, nil)
 		if len(slots) != 1 || slots[0].NzoID != "job2" {
 			t.Fatalf("filterQueueSlots(status=Paused, nil) = %+v, want only job2", slots)
 		}
@@ -2830,7 +2834,7 @@ func TestFilterQueueSlots(t *testing.T) {
 
 	t.Run("search filter matches name or filename, case-insensitively", func(t *testing.T) {
 		t.Parallel()
-		slots := s.filterQueueSlots(rows, "", "", "debian", false, 0, duStatuses, nil)
+		slots := s.filterQueueSlots(rows, "", "", "debian", false, 0, duStatuses, nil, nil)
 		if len(slots) != 1 || slots[0].NzoID != "job2" {
 			t.Fatalf("filterQueueSlots(search=debian, nil) = %+v, want only job2", slots)
 		}
@@ -2838,7 +2842,7 @@ func TestFilterQueueSlots(t *testing.T) {
 
 	t.Run("duStatuses populates DirectUnpack for matching job only", func(t *testing.T) {
 		t.Parallel()
-		slots := s.filterQueueSlots(rows, "", "", "", false, 0, duStatuses, nil)
+		slots := s.filterQueueSlots(rows, "", "", "", false, 0, duStatuses, nil, nil)
 		for _, sl := range slots {
 			switch sl.NzoID {
 			case "job1":
@@ -2855,7 +2859,7 @@ func TestFilterQueueSlots(t *testing.T) {
 
 	t.Run("combined filters narrow to nothing", func(t *testing.T) {
 		t.Parallel()
-		slots := s.filterQueueSlots(rows, "movies", string(constants.StatusPaused), "", false, 0, duStatuses, nil)
+		slots := s.filterQueueSlots(rows, "movies", string(constants.StatusPaused), "", false, 0, duStatuses, nil, nil)
 		if len(slots) != 0 {
 			t.Fatalf("filterQueueSlots(category=movies, status=Paused, nil) = %+v, want empty", slots)
 		}
@@ -2921,7 +2925,7 @@ func TestBuildSlot_MapsJobFields(t *testing.T) {
 	const speed = 1024.0 * 1024.0 // 1 MiB/s; well above the noise floor
 	duStatus := &directunpack.Status{CurrentSet: "vol01"}
 
-	slot := buildSlot(row, j, true /* queue-wide paused */, speed, 2, duStatus, "")
+	slot := buildSlot(row, j, true /* queue-wide paused */, speed, 2, duStatus, "", 0)
 
 	if slot.NzoID != j.ID() {
 		t.Errorf("NzoID = %q, want %q", slot.NzoID, j.ID())
@@ -3111,7 +3115,7 @@ func TestQueueSlot_TransientNilJobPreservesProgress(t *testing.T) {
 		RemainingBytes: 200,
 	}
 
-	slot := buildSlot(r, nil, false, 0, 0, nil, "")
+	slot := buildSlot(r, nil, false, 0, 0, nil, "", 0)
 
 	if slot.Percentage != 80 {
 		t.Errorf("slot.Percentage = %d, want 80", slot.Percentage)
@@ -3133,7 +3137,7 @@ func TestBuildSlot_PercentageClamped(t *testing.T) {
 		},
 		RemainingBytes: 1500,
 	}
-	slot := buildSlot(r, nil, false, 0, 0, nil, "")
+	slot := buildSlot(r, nil, false, 0, 0, nil, "", 0)
 	if slot.Percentage != 0 {
 		t.Errorf("slot.Percentage = %d, want 0", slot.Percentage)
 	}

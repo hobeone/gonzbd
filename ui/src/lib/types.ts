@@ -21,6 +21,10 @@ export interface QueueSlot {
 	cat: string;
 	priority: string;
 	status: string;
+	/** Whether this specific job carries IntentPause, independent of any
+	 *  queue-wide pause. Used for per-job Pause/Resume controls, UNWANTED
+	 *  hints, and duplicate-banner counts. */
+	user_paused: boolean;
 	script: string;
 	password: string;
 	size: string;
@@ -67,6 +71,7 @@ export interface QueueSlot {
 	repair_state: RepairState;
 	current_stage: string;
 	articles_remaining: number;
+	in_flight_articles: number;
 	eta_seconds: number;
 	current_file: string;
 	par2_held?: boolean;

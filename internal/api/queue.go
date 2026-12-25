@@ -106,13 +106,18 @@ func (s *Server) queueUnknownAction(w http.ResponseWriter, action string) {
 // Field names must match the Python build_queue response exactly so that
 // existing third-party clients (Sonarr, Radarr, etc.) parse them correctly.
 type queueSlot struct {
-	NzoID          string `json:"nzo_id"`
-	Filename       string `json:"filename"`
-	Name           string `json:"name"`
-	Category       string `json:"cat"`
-	Index          int    `json:"index"`
-	Priority       string `json:"priority"`
-	Status         string `json:"status"`
+	NzoID    string `json:"nzo_id"`
+	Filename string `json:"filename"`
+	Name     string `json:"name"`
+	Category string `json:"cat"`
+	Index    int    `json:"index"`
+	Priority string `json:"priority"`
+	Status   string `json:"status"`
+	// UserPaused reports whether this specific job carries IntentPause,
+	// independent of any queue-wide pause. The UI uses it for per-job
+	// Pause/Resume controls, UNWANTED hints, and duplicate-banner counts so a
+	// global pause does not make every job look individually paused.
+	UserPaused     bool   `json:"user_paused"`
 	Script         string `json:"script"`
 	Password       string `json:"password"`
 	Size           string `json:"size"`
@@ -176,6 +181,12 @@ type queueSlot struct {
 	// what is left here plus any Done article whose row had not been flushed
 	// (docs/durability-contract.md § "The state of an article").
 	ArticlesRemaining int `json:"articles_remaining"`
+
+	// InFlightArticles is the count of article requests dispatched to the
+	// downloader and not yet resolved (including requests buffered in server
+	// work channels). May be non-zero transiently after a job leaves Fetching
+	// (e.g. while an in-flight fetch finishes after PauseJob).
+	InFlightArticles int `json:"in_flight_articles"`
 
 	// ETASeconds is RemainingBytes divided by current aggregate speed.
 	// Zero when paused, idle, or speed is below a noise floor.
@@ -402,9 +413,10 @@ const noiseFloorBPS = 1024.0 // 1 KiB/s
 // any listing filter, taking the first rule that applies:
 //
 //  1. the global pause is on: "Paused", whether or not the queue is empty;
-//  2. a job is downloading: "Downloading";
-//  3. a job is waiting to download and not paused: "Downloading", since it
-//     starts when a slot frees;
+//  2. a job is actively downloading (running at Fetching with in-flight
+//     articles): "Downloading";
+//  3. a job is waiting to download or holds a Fetching lease with no article
+//     in flight (and is not paused): "Downloading";
 //  4. a job is individually paused: "Paused";
 //  5. otherwise, including an empty queue or only post-processing jobs:
 //     "Idle".
@@ -415,11 +427,13 @@ const noiseFloorBPS = 1024.0 // 1 KiB/s
 // documents Reason as meaningless while Running is true.
 //
 // It reads the RenderView axes rather than branching on Row.Status(), which
-// dispatch documents as render-only. A job is downloading when it is running
-// at Fetching: the case job.ToSABnzbd renders as Downloading or Fetching.
-// Running already excludes a settled attempt (sched.Queue.running requires
-// Snapshot.IsOpen, which requires an unsettled Outcome).
-func queueStatus(rows []dispatch.Row, paused bool) (status string, downloading bool) {
+// dispatch documents as render-only. A job is actively downloading (rule 2)
+// when it is running at Fetching with at least one article in flight; a
+// running Fetching lease holder with zero in-flight articles counts as waiting
+// (rule 3) so queueTimeleft agrees with the slots. Running already excludes a
+// settled attempt (sched.Queue.running requires Snapshot.IsOpen, which
+// requires an unsettled Outcome).
+func queueStatus(rows []dispatch.Row, paused bool, inFlight map[string]int) (status string, downloading bool) {
 	if paused {
 		return "Paused", false
 	}
@@ -427,8 +441,10 @@ func queueStatus(rows []dispatch.Row, paused bool) (status string, downloading b
 	for _, r := range rows {
 		v := r.View
 		switch {
-		case v.Running && v.State == job.Fetching:
+		case isActivelyFetching(v, inFlight[r.ID]):
 			return "Downloading", true
+		case v.Running && v.State == job.Fetching:
+			waiting = true
 		case v.Running || v.Outcome.IsSettled():
 		case v.Reason.IsPause():
 			held = true
@@ -462,11 +478,12 @@ func queueSpeedFields(speed float64) (speedStr, kbPerSec string) {
 // queueTimeleft returns the listing's queue-level timeleft: remaining over
 // speed as h:mm:ss, or "0:00:00" unless downloading is true, speed is above
 // noiseFloorBPS and something remains. downloading is queueStatus's second
-// result: whether a job is actually running at Fetching (its rule 2), not
-// whether the status string reads Downloading — a queue that only has jobs
-// waiting for a slot reads Downloading but has no ETA. It is false under the
-// global pause, so a speed snapshot still decaying after the last download
-// stopped yields no ETA.
+// result: whether some job is running at Fetching with at least one article in
+// flight (rule 2), not whether the status string reads Downloading — a queue
+// whose jobs are waiting for a slot, or hold a Fetching lease with nothing in
+// flight, reads Downloading but has no ETA. It is false under the global
+// pause, so a speed snapshot still decaying after the last download stopped
+// yields no ETA.
 func queueTimeleft(speed float64, remaining int64, downloading bool) string {
 	if !downloading || speed <= noiseFloorBPS || remaining <= 0 {
 		return "0:00:00"
@@ -474,12 +491,43 @@ func queueTimeleft(speed float64, remaining int64, downloading bool) string {
 	return formatDuration(int(float64(remaining) / speed))
 }
 
+// isActivelyFetching reports whether v is a running Fetching job with at least
+// one article currently in flight. Shared by queueStatus and slotDisplayStatus
+// so both use the same definition of actively fetching.
+func isActivelyFetching(v job.RenderView, inFlight int) bool {
+	return v.Running && v.State == job.Fetching && inFlight > 0
+}
+
+// slotDisplayStatus returns the SABnzbd-vocabulary status shown for r in the
+// queue API. A running Fetching job (first-pass download or par2 re-fetch)
+// keeps its lease across a queue-wide pause, so paused overrides it to Paused;
+// otherwise, zero in-flight articles (idle lease holders behind the lead job,
+// jobs waiting on propagation delay or server backoff, or jobs draining final
+// completions to disk) renders as Queued. Running already excludes settled
+// attempts (sched.Queue.running requires Snapshot.IsOpen).
+//
+// Both filterQueueSlots (status= filtering) and buildSlot (slot rendering)
+// call this helper so filtering and output always agree.
+func slotDisplayStatus(r dispatch.Row, paused bool, inFlight int) constants.Status {
+	if r.View.Running && r.View.State == job.Fetching {
+		if paused {
+			return constants.StatusPaused
+		}
+		if !isActivelyFetching(r.View, inFlight) {
+			return constants.StatusQueued
+		}
+	}
+	return r.Status()
+}
+
 // buildSlot renders one Row into the API queueSlot shape. paused is the
 // queue-wide pause flag; speed is the snapshot aggregate BPS used for
 // ETA. index is the slot's display index in the listing (0 for the
 // detail endpoint). stallReason is why the job is parked, which lives in the
 // application rather than in the queue, snapshotted once per request.
-func buildSlot(r dispatch.Row, j *job.Job, paused bool, speed float64, index int, duStatus *directunpack.Status, stallReason string) queueSlot {
+// inFlight is the count of articles currently dispatched to NNTP workers for
+// this job.
+func buildSlot(r dispatch.Row, j *job.Job, paused bool, speed float64, index int, duStatus *directunpack.Status, stallReason string, inFlight int) queueSlot {
 	// remainingBytes is initialized from r.RemainingBytes, which the Dispatcher
 	// captured at listing time. If the job was unregistered between
 	// List() and Job(r.ID) (a transient race window), we retain that snapshot
@@ -512,12 +560,12 @@ func buildSlot(r dispatch.Row, j *job.Job, paused bool, speed float64, index int
 		}
 	}
 
-	displayStatus := r.Status()
+	displayStatus := slotDisplayStatus(r, paused, inFlight)
 
 	var etaSeconds int
 	timeleft := "0:00:00"
 	etaStr := "unknown"
-	if !paused && displayStatus == constants.StatusDownloading &&
+	if (displayStatus == constants.StatusDownloading || displayStatus == constants.StatusFetching) &&
 		speed > noiseFloorBPS && remainingBytes > 0 {
 		etaSeconds = int(float64(remainingBytes) / speed)
 		timeleft = formatDuration(etaSeconds)
@@ -554,6 +602,7 @@ func buildSlot(r dispatch.Row, j *job.Job, paused bool, speed float64, index int
 		Index:             index,
 		Priority:          r.Header.Priority.String(),
 		Status:            string(displayStatus),
+		UserPaused:        r.View.Intent == job.IntentPause,
 		Script:            nonEmpty(r.Header.Script, "none"),
 		Password:          r.Header.Password,
 		Size:              humanfmt.Bytes(totalBytes),
@@ -576,6 +625,7 @@ func buildSlot(r dispatch.Row, j *job.Job, paused bool, speed float64, index int
 		RecoveryFiles:     recoveryFiles,
 		CurrentStage:      stageFromStatus(displayStatus),
 		ArticlesRemaining: pendingArticles,
+		InFlightArticles:  inFlight,
 		ETASeconds:        etaSeconds,
 		CurrentFile:       currentFile,
 		Par2Held:          par2Held,
@@ -590,10 +640,11 @@ func buildSlot(r dispatch.Row, j *job.Job, paused bool, speed float64, index int
 
 // filterQueueSlots applies the category/status/search filters to rows and
 // builds the resulting queueSlot list.
-func (s *Server) filterQueueSlots(rows []dispatch.Row, catFilter, statusFilter, searchLower string, paused bool, speed float64, duStatuses map[string]directunpack.Status, stallReasons map[string]string) []queueSlot {
+func (s *Server) filterQueueSlots(rows []dispatch.Row, catFilter, statusFilter, searchLower string, paused bool, speed float64, duStatuses map[string]directunpack.Status, stallReasons map[string]string, inFlight map[string]int) []queueSlot {
 	slots := make([]queueSlot, 0, len(rows))
 	for _, r := range rows {
-		st := string(r.Status())
+		active := inFlight[r.ID]
+		st := string(slotDisplayStatus(r, paused, active))
 		if catFilter != "" && r.Header.Category != catFilter {
 			continue
 		}
@@ -613,7 +664,7 @@ func (s *Server) filterQueueSlots(rows []dispatch.Row, catFilter, statusFilter, 
 		if s.dispatcher != nil {
 			j, _ = s.dispatcher.Job(r.ID)
 		}
-		slots = append(slots, buildSlot(r, j, paused, speed, len(slots), duStatus, stallReasons[r.ID]))
+		slots = append(slots, buildSlot(r, j, paused, speed, len(slots), duStatus, stallReasons[r.ID], active))
 	}
 	return slots
 }
@@ -653,13 +704,16 @@ func (s *Server) queueList(w http.ResponseWriter, r *http.Request) {
 	// iteration.
 	searchLower := strings.ToLower(search)
 
-	// Snapshot all direct-unpack statuses once per request (OPT-12) instead
-	// of re-locking app.mu (application-wide) once per job in the loop below.
+	// Snapshot all direct-unpack statuses, stall reasons, and in-flight
+	// article counts once per request (OPT-12) instead of re-locking once per
+	// job in the loop below.
 	var duStatuses map[string]directunpack.Status
 	var stallReasons map[string]string
+	var inFlight map[string]int
 	if s.status != nil {
 		duStatuses = s.status.DirectUnpackStatuses()
 		stallReasons = s.status.StallReasons()
+		inFlight = s.status.InFlightArticles()
 	}
 
 	var slots []queueSlot
@@ -669,8 +723,8 @@ func (s *Server) queueList(w http.ResponseWriter, r *http.Request) {
 	if s.dispatcher != nil {
 		rows := s.dispatcher.List()
 		paused = s.dispatcher.Paused()
-		qStatus, downloading = queueStatus(rows, paused)
-		slots = s.filterQueueSlots(rows, catFilter, statusFilter, searchLower, paused, speed, duStatuses, stallReasons)
+		qStatus, downloading = queueStatus(rows, paused, inFlight)
+		slots = s.filterQueueSlots(rows, catFilter, statusFilter, searchLower, paused, speed, duStatuses, stallReasons, inFlight)
 	}
 
 	total := len(slots)
@@ -754,20 +808,23 @@ func (s *Server) queueJobDetail(w http.ResponseWriter, _ *http.Request, nzoID st
 
 	var duStatus *directunpack.Status
 	var stallReason string
+	var inFlight int
 	if s.status != nil {
 		if status, ok := s.status.DirectUnpackStatus(nzoID); ok {
 			duStatus = &status
 		}
 		stallReason = s.status.StallReason(nzoID).Reason
+		inFlight = s.status.InFlightArticles()[nzoID]
 	}
 	j, _ := s.dispatcher.Job(nzoID)
-	slot := buildSlot(row, j, paused, speed, 0, duStatus, stallReason)
+	slot := buildSlot(row, j, paused, speed, 0, duStatus, stallReason, inFlight)
 	if j != nil {
 		slot.Files = buildQueueFiles(j)
 	}
 
-	// The response describes this one job, so its timeleft is the slot's,
-	// which buildSlot leaves at "0:00:00" unless the job is Downloading.
+	// The response describes this one job, so its top-level status and timeleft
+	// are the slot's own (buildSlot leaves timeleft at "0:00:00" unless the
+	// job is Downloading or Fetching).
 	speedStr, kbPerSec := queueSpeedFields(speed)
 	timeleft := slot.Timeleft
 	respondJSON(w, http.StatusOK, queueResponse{

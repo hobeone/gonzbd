@@ -146,6 +146,13 @@ func TestNopApp_Contract(t *testing.T) {
 			"endpoint reads this one, and a stub that dropped them would make its assertions "+
 			"pass against a handler that sends nothing", st)
 	}
+	if inFlight := app.InFlightArticles(); inFlight != nil {
+		t.Errorf("InFlightArticles() = %v on an unconfigured NopApp, want nil", inFlight)
+	}
+	withInFlight := NopApp{InFlightArticlesVal: map[string]int{"job1": 5}}
+	if got := withInFlight.InFlightArticles(); got["job1"] != 5 {
+		t.Errorf("InFlightArticles() = %v, want map[job1:5]", got)
+	}
 	// ReevaluateStalls must tolerate a nil counter — most tests do not wire
 	// one — and must count when one is present, or the R19 "on user action"
 	// assertions in internal/api would pass against a handler that never asks.
