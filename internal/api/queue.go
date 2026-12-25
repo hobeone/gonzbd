@@ -493,7 +493,7 @@ func queueTimeleft(speed float64, remaining int64, downloading bool) string {
 
 // isActivelyFetching reports whether v is a running Fetching job with at least
 // one article currently in flight. Shared by queueStatus and slotDisplayStatus
-// so queue-level status/ETA and per-slot status always agree.
+// so both use the same definition of actively fetching.
 func isActivelyFetching(v job.RenderView, inFlight int) bool {
 	return v.Running && v.State == job.Fetching && inFlight > 0
 }
