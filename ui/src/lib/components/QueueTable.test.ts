@@ -112,4 +112,29 @@ describe('QueueTable', () => {
 
 		expect(screen.getByText(/Connection refused/)).toBeInTheDocument();
 	});
+
+	it('shows rebuilding banner from queue-level verifying_jobs even when slots are empty', () => {
+		const { unmount } = render(QueueTable);
+		expect(screen.queryByTestId('verifying-files-banner')).toBeNull();
+		unmount();
+
+		vi.mocked(getQueue).mockReturnValue({
+			noofslots_total: 1,
+			verifying_jobs: 1
+		} as unknown as QueueDetail);
+		const single = render(QueueTable);
+		expect(screen.getByTestId('verifying-files-banner')).toHaveTextContent(
+			/Checking downloaded files on disk for 1 job…/
+		);
+		single.unmount();
+
+		vi.mocked(getQueueSlots).mockReturnValue([]);
+		vi.mocked(getQueue).mockReturnValue({
+			noofslots_total: 0,
+			verifying_jobs: 2
+		} as unknown as QueueDetail);
+		render(QueueTable);
+		expect(screen.getByTestId('verifying-files-banner')).toHaveTextContent(/2 jobs…/);
+		expect(screen.getByText(/Queue is empty/i)).toBeInTheDocument();
+	});
 });

@@ -890,6 +890,68 @@ describe('QueueRow', () => {
 			expect(screen.queryByText(HINT)).toBeNull();
 		});
 
+		it('shows Checking files badge and active hint while verifying_files is true', () => {
+			const VERIFYING_HINT = 'Checking downloaded files on disk to verify progress.';
+			const { container } = render(QueueRow, {
+				slot: {
+					...baseSlot,
+					status: 'Queued',
+					current_stage: 'queued',
+					progress_verified: false,
+					verifying_files: true
+				},
+				onremove: () => {}
+			});
+			const badge = screen.getByText('Checking files');
+			expect(badge).toBeInTheDocument();
+			expect(badge.getAttribute('title')).toBe(
+				'Reading back downloaded files from disk to verify progress'
+			);
+			expect(screen.queryByText('Queued')).toBeNull();
+			const bar = container.querySelector('[role="progressbar"].unverified');
+			expect(bar).toBeTruthy();
+			expect(bar?.className).toContain('animate-pulse');
+			expect(screen.getByTestId('progress-cell').getAttribute('title')).toBe(VERIFYING_HINT);
+			expect(screen.getByText(VERIFYING_HINT, { selector: '.sr-only' })).toBeInTheDocument();
+		});
+
+		it('keeps Paused visible while verifying_files is true', () => {
+			render(QueueRow, {
+				slot: {
+					...baseSlot,
+					status: 'Paused',
+					current_stage: 'paused',
+					user_paused: true,
+					progress_verified: false,
+					verifying_files: true
+				},
+				onremove: () => {}
+			});
+			const badge = screen.getByText('Paused · Checking files');
+			expect(badge).toBeInTheDocument();
+			expect(badge.getAttribute('title')).toBe(
+				'Reading back downloaded files from disk to verify progress'
+			);
+			expect(badge.querySelector('svg.animate-spin')).toBeTruthy();
+		});
+
+		it('lets progress_verified take precedence over verifying_files for badge, bar, and hint', () => {
+			const { container } = render(QueueRow, {
+				slot: {
+					...baseSlot,
+					status: 'Queued',
+					current_stage: 'queued',
+					progress_verified: true,
+					verifying_files: true
+				},
+				onremove: () => {}
+			});
+			expect(screen.getByText('Queued')).toBeInTheDocument();
+			expect(screen.queryByText(/Checking files/)).toBeNull();
+			expect(container.querySelector('[role="progressbar"].unverified')).toBeNull();
+			expect(screen.getByTestId('progress-cell').getAttribute('title')).toBeFalsy();
+		});
+
 		async function openDrawer(files: unknown[]) {
 			vi.mocked(fetchQueueJobDetail).mockResolvedValue({
 				status: true,

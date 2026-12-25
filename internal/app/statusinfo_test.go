@@ -260,6 +260,38 @@ func (m mockProgressCounters) FailedBytes() int64        { return m.failed }
 func (m mockProgressCounters) RemainingBytes() int64     { return m.remaining }
 func (m mockProgressCounters) ContentFailedBytes() int64 { return m.failed }
 
+// TestApplication_VerifyingJobsAndNewWiring pins that Application.VerifyingJobs
+// delegates to residency and that New wires residency.onVerifyChange to emit
+// queue_updated events.
+func TestApplication_VerifyingJobsAndNewWiring(t *testing.T) {
+	t.Parallel()
+
+	emitter := &syncRecordingEmitter{}
+
+	cfg := testConfig(t.TempDir(), t.TempDir(), t.TempDir())
+	application, err := New(cfg, nil, WithEventEmitter(emitter))
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	defer application.Shutdown()
+	if got := application.VerifyingJobs(); got != nil {
+		t.Fatalf("initial VerifyingJobs() = %v, want nil", got)
+	}
+
+	application.residency.setVerifying("job-v", true)
+	if got := application.VerifyingJobs(); !got["job-v"] || len(got) != 1 {
+		t.Errorf("during verifying: VerifyingJobs() = %v, want map[job-v:true]", got)
+	}
+	application.residency.setVerifying("job-v", false)
+	if got := application.VerifyingJobs(); got != nil {
+		t.Errorf("after verifying: VerifyingJobs() = %v, want nil", got)
+	}
+
+	if got := emitter.countQueueUpdated(); got != 2 {
+		t.Errorf("queue_updated events emitted = %d, want 2 (enter + exit)", got)
+	}
+}
+
 func TestDurableBytesOf_ClampsNegativeValues(t *testing.T) {
 	t.Parallel()
 	// When remaining exceeds expected due to an interleaving or torn read,

@@ -226,6 +226,11 @@ type queueSlot struct {
 	// The §10 surface is additive: a new key never changes an existing key's shape.
 	ProgressVerified bool `json:"progress_verified"`
 
+	// VerifyingFiles is true while hydration is actively reading back and
+	// verifying this job's recorded files against disk (e.g., after a restart).
+	// Additive UI field; status remains in the SABnzbd §10 vocabulary.
+	VerifyingFiles bool `json:"verifying_files,omitempty"`
+
 	// Files is the per-file breakdown for the row's expansion drawer.
 	// Only populated when the caller requests it via files=1; otherwise
 	// nil and omitted from JSON to keep default queue payloads small.
@@ -259,20 +264,23 @@ type queueResponse struct {
 
 // queueDetail is the nested object under "queue" in the listing response.
 type queueDetail struct {
-	Status         string      `json:"status"`
-	Paused         bool        `json:"paused"`
-	Speed          string      `json:"speed"`
-	KBPerSec       string      `json:"kbpersec"`
-	MB             string      `json:"mb"`
-	MBLeft         string      `json:"mbleft"`
-	Size           string      `json:"size"`
-	SizeLeft       string      `json:"sizeleft"`
-	Timeleft       string      `json:"timeleft"`
-	NoOfSlots      int         `json:"noofslots"`
-	NoOfSlotsTotal int         `json:"noofslots_total"`
-	Limit          int         `json:"limit"`
-	Start          int         `json:"start"`
-	Slots          []queueSlot `json:"slots"`
+	Status         string `json:"status"`
+	Paused         bool   `json:"paused"`
+	Speed          string `json:"speed"`
+	KBPerSec       string `json:"kbpersec"`
+	MB             string `json:"mb"`
+	MBLeft         string `json:"mbleft"`
+	Size           string `json:"size"`
+	SizeLeft       string `json:"sizeleft"`
+	Timeleft       string `json:"timeleft"`
+	NoOfSlots      int    `json:"noofslots"`
+	NoOfSlotsTotal int    `json:"noofslots_total"`
+	Limit          int    `json:"limit"`
+	Start          int    `json:"start"`
+	// VerifyingJobs is the unfiltered count of jobs currently verifying their
+	// recorded files against disk during hydration.
+	VerifyingJobs int         `json:"verifying_jobs,omitempty"`
+	Slots         []queueSlot `json:"slots"`
 }
 
 // stageFromStatus maps the human-readable Status string to a lowercase
@@ -526,8 +534,9 @@ func slotDisplayStatus(r dispatch.Row, paused bool, inFlight int) constants.Stat
 // detail endpoint). stallReason is why the job is parked, which lives in the
 // application rather than in the queue, snapshotted once per request.
 // inFlight is the count of articles currently dispatched to NNTP workers for
-// this job.
-func buildSlot(r dispatch.Row, j *job.Job, paused bool, speed float64, index int, duStatus *directunpack.Status, stallReason string, inFlight int) queueSlot {
+// this job. verifyingFiles is true while hydration is actively verifying this
+// job's recorded files on disk.
+func buildSlot(r dispatch.Row, j *job.Job, paused bool, speed float64, index int, duStatus *directunpack.Status, stallReason string, inFlight int, verifyingFiles bool) queueSlot {
 	// remainingBytes is initialized from r.RemainingBytes, which the Dispatcher
 	// captured at listing time. If the job was unregistered between
 	// List() and Job(r.ID) (a transient race window), we retain that snapshot
@@ -635,12 +644,13 @@ func buildSlot(r dispatch.Row, j *job.Job, paused bool, speed float64, index int
 		StallReason:       stallReason,
 		BytesDurable:      durableBytes,
 		ProgressVerified:  progressVerified,
+		VerifyingFiles:    verifyingFiles,
 	}
 }
 
 // filterQueueSlots applies the category/status/search filters to rows and
 // builds the resulting queueSlot list.
-func (s *Server) filterQueueSlots(rows []dispatch.Row, catFilter, statusFilter, searchLower string, paused bool, speed float64, duStatuses map[string]directunpack.Status, stallReasons map[string]string, inFlight map[string]int) []queueSlot {
+func (s *Server) filterQueueSlots(rows []dispatch.Row, catFilter, statusFilter, searchLower string, paused bool, speed float64, duStatuses map[string]directunpack.Status, stallReasons map[string]string, inFlight map[string]int, verifyingJobs map[string]bool) []queueSlot {
 	slots := make([]queueSlot, 0, len(rows))
 	for _, r := range rows {
 		active := inFlight[r.ID]
@@ -664,7 +674,7 @@ func (s *Server) filterQueueSlots(rows []dispatch.Row, catFilter, statusFilter, 
 		if s.dispatcher != nil {
 			j, _ = s.dispatcher.Job(r.ID)
 		}
-		slots = append(slots, buildSlot(r, j, paused, speed, len(slots), duStatus, stallReasons[r.ID], active))
+		slots = append(slots, buildSlot(r, j, paused, speed, len(slots), duStatus, stallReasons[r.ID], active, verifyingJobs[r.ID]))
 	}
 	return slots
 }
@@ -704,16 +714,18 @@ func (s *Server) queueList(w http.ResponseWriter, r *http.Request) {
 	// iteration.
 	searchLower := strings.ToLower(search)
 
-	// Snapshot all direct-unpack statuses, stall reasons, and in-flight
-	// article counts once per request (OPT-12) instead of re-locking once per
-	// job in the loop below.
+	// Snapshot all direct-unpack statuses, stall reasons, in-flight
+	// article counts, and verifying jobs once per request (OPT-12) instead of
+	// re-locking once per job in the loop below.
 	var duStatuses map[string]directunpack.Status
 	var stallReasons map[string]string
 	var inFlight map[string]int
+	var verifyingJobs map[string]bool
 	if s.status != nil {
 		duStatuses = s.status.DirectUnpackStatuses()
 		stallReasons = s.status.StallReasons()
 		inFlight = s.status.InFlightArticles()
+		verifyingJobs = s.status.VerifyingJobs()
 	}
 
 	var slots []queueSlot
@@ -724,7 +736,7 @@ func (s *Server) queueList(w http.ResponseWriter, r *http.Request) {
 		rows := s.dispatcher.List()
 		paused = s.dispatcher.Paused()
 		qStatus, downloading = queueStatus(rows, paused, inFlight)
-		slots = s.filterQueueSlots(rows, catFilter, statusFilter, searchLower, paused, speed, duStatuses, stallReasons, inFlight)
+		slots = s.filterQueueSlots(rows, catFilter, statusFilter, searchLower, paused, speed, duStatuses, stallReasons, inFlight, verifyingJobs)
 	}
 
 	total := len(slots)
@@ -772,6 +784,7 @@ func (s *Server) queueList(w http.ResponseWriter, r *http.Request) {
 			NoOfSlotsTotal: total,
 			Limit:          limit,
 			Start:          start,
+			VerifyingJobs:  len(verifyingJobs),
 			Slots:          slots,
 		},
 	})
@@ -809,15 +822,17 @@ func (s *Server) queueJobDetail(w http.ResponseWriter, _ *http.Request, nzoID st
 	var duStatus *directunpack.Status
 	var stallReason string
 	var inFlight int
+	var verifying bool
 	if s.status != nil {
 		if status, ok := s.status.DirectUnpackStatus(nzoID); ok {
 			duStatus = &status
 		}
 		stallReason = s.status.StallReason(nzoID).Reason
 		inFlight = s.status.InFlightArticles()[nzoID]
+		verifying = s.status.VerifyingJobs()[nzoID]
 	}
 	j, _ := s.dispatcher.Job(nzoID)
-	slot := buildSlot(row, j, paused, speed, 0, duStatus, stallReason, inFlight)
+	slot := buildSlot(row, j, paused, speed, 0, duStatus, stallReason, inFlight, verifying)
 	if j != nil {
 		slot.Files = buildQueueFiles(j)
 	}

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/hobeone/gonzbd/internal/dispatch"
+	"github.com/hobeone/gonzbd/internal/durability"
 	"github.com/hobeone/gonzbd/internal/job"
 	"github.com/hobeone/gonzbd/internal/job/jobtest"
 	"github.com/hobeone/gonzbd/internal/storagefault"
@@ -356,4 +357,165 @@ func TestAppResidency_HydrateLeavesNoCancelBehind(t *testing.T) {
 			t.Errorf("after Hydrate(%s): %d cancels left and claim held = %v; want 0 and false", c.id, n, held)
 		}
 	}
+}
+
+type stubRecordReader struct {
+	files []durability.FileRow
+	rows  []durability.WrittenRow
+}
+
+func (s *stubRecordReader) FileRows(_ context.Context, _ string) ([]durability.FileRow, error) {
+	return s.files, nil
+}
+
+func (s *stubRecordReader) WrittenRows(_ context.Context, _ string) ([]durability.WrittenRow, error) {
+	return s.rows, nil
+}
+
+// TestAppResidency_VerifyingJobsTracksHydrationAndEmitsChanges pins that
+// VerifyingJobs reports a job exactly while verifyAndAttach is running with at
+// least one recorded written row, returns an isolated snapshot, fires
+// onVerifyChange on enter and exit (on both success and error), and skips the
+// verifying state when no written rows exist or when the job is already
+// verified.
+func TestAppResidency_VerifyingJobsTracksHydrationAndEmitsChanges(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name      string
+		locateErr error
+	}{
+		{name: "success"},
+		{name: "verify error", locateErr: errors.New("locate error")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			j := job.New("abc123", "test", job.PolicyFromPP(3))
+			ft := job.NewFileTable([]job.FileSpec{{Subject: "test.rar", Bytes: 100, ArticleCount: 1}})
+			if err := j.AttachFiles(ft, []job.FileSeed{{Filename: "test.rar", Recorded: 1}}); err != nil {
+				t.Fatalf("AttachFiles: %v", err)
+			}
+			writeTestManifest(t, filepath.Join(dir, "abc123.json.gz"), j)
+
+			reader := &stubRecordReader{
+				files: []durability.FileRow{{FileIndex: 0, Subject: "test.rar", Bytes: 100, ArticleCount: 1, Filename: "test.rar"}},
+				rows:  []durability.WrittenRow{{FileIdx: 0, ArtIdx: 0, Offset: 0, Length: 100, CRC32: 1}},
+			}
+			entered := make(chan struct{})
+			release := make(chan struct{})
+			var changes int
+			r := newAppResidency(func(id string) (*job.Job, bool) {
+				if id == "abc123" {
+					return j, true
+				}
+				return nil, false
+			}, dir, reader, nil)
+			r.locate = func(_, fn string) (jobFile, error) {
+				close(entered)
+				<-release
+				if tc.locateErr != nil {
+					return jobFile{}, tc.locateErr
+				}
+				return jobFile{Dir: dir, Name: fn}, nil
+			}
+			r.commit = func(context.Context, *job.Job, []durability.FileVerdict) error { return nil }
+			r.parked = func(*job.Job, *storagefault.Fault) {}
+			r.onVerifyChange = func() { changes++ }
+
+			if got := r.VerifyingJobs(); got != nil {
+				t.Fatalf("before Hydrate: VerifyingJobs() = %v, want nil", got)
+			}
+
+			done := make(chan error, 1)
+			go func() {
+				done <- r.Hydrate(context.Background(), "abc123")
+			}()
+
+			<-entered
+			snap := r.VerifyingJobs()
+			if !snap["abc123"] || len(snap) != 1 {
+				t.Fatalf("during Hydrate: VerifyingJobs() = %v, want map[abc123:true]", snap)
+			}
+			// Mutating the snapshot must not alter residency's internal state.
+			delete(snap, "abc123")
+			if !r.VerifyingJobs()["abc123"] {
+				t.Error("mutating VerifyingJobs() snapshot mutated internal map")
+			}
+
+			close(release)
+			err := <-done
+			if (err != nil) != (tc.locateErr != nil) {
+				t.Fatalf("Hydrate() err = %v, want err=%v", err, tc.locateErr != nil)
+			}
+			if got := r.VerifyingJobs(); got != nil {
+				t.Errorf("after Hydrate: VerifyingJobs() = %v, want nil", got)
+			}
+			if changes != 2 {
+				t.Errorf("onVerifyChange count = %d, want 2 (enter + exit)", changes)
+			}
+		})
+	}
+
+	t.Run("no written rows skips verifying state", func(t *testing.T) {
+		t.Parallel()
+		dir := t.TempDir()
+		j := job.New("never-ran", "test", job.PolicyFromPP(3))
+		ft := job.NewFileTable([]job.FileSpec{{Subject: "test.rar", Bytes: 100, ArticleCount: 1}})
+		if err := j.AttachFiles(ft, []job.FileSeed{{}}); err != nil {
+			t.Fatalf("AttachFiles: %v", err)
+		}
+		writeTestManifest(t, filepath.Join(dir, "never-ran.json.gz"), j)
+
+		reader := &stubRecordReader{
+			files: []durability.FileRow{{FileIndex: 0, Subject: "test.rar", Bytes: 100, ArticleCount: 1}},
+		}
+		var changes int
+		r := newAppResidency(func(id string) (*job.Job, bool) {
+			if id == "never-ran" {
+				return j, true
+			}
+			return nil, false
+		}, dir, reader, nil)
+		r.locate = func(_, fn string) (jobFile, error) { return jobFile{Dir: dir, Name: fn}, nil }
+		r.commit = func(context.Context, *job.Job, []durability.FileVerdict) error { return nil }
+		r.parked = func(*job.Job, *storagefault.Fault) {}
+		r.onVerifyChange = func() { changes++ }
+
+		if err := r.Hydrate(context.Background(), "never-ran"); err != nil {
+			t.Fatalf("Hydrate: %v", err)
+		}
+		if changes != 0 {
+			t.Errorf("onVerifyChange count = %d, want 0 when no written rows exist", changes)
+		}
+		if got := r.VerifyingJobs(); got != nil {
+			t.Errorf("VerifyingJobs() = %v, want nil", got)
+		}
+	})
+
+	t.Run("already verified skips verifying state", func(t *testing.T) {
+		t.Parallel()
+		dir := t.TempDir()
+		j := job.New("already-ok", "test", job.PolicyFromPP(3))
+		attachTestFiles(t, j)
+		writeTestManifest(t, filepath.Join(dir, "already-ok.json.gz"), j)
+		var changes int
+		r := newAppResidency(func(id string) (*job.Job, bool) {
+			if id == "already-ok" {
+				return j, true
+			}
+			return nil, false
+		}, dir, nil, nil)
+		r.onVerifyChange = func() { changes++ }
+
+		if err := r.Hydrate(context.Background(), "already-ok"); err != nil {
+			t.Fatalf("Hydrate: %v", err)
+		}
+		if changes != 0 {
+			t.Errorf("onVerifyChange count = %d, want 0 for already-verified job", changes)
+		}
+		if got := r.VerifyingJobs(); got != nil {
+			t.Errorf("VerifyingJobs() = %v, want nil", got)
+		}
+	})
 }

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"os"
 	"sync"
 
@@ -42,13 +43,16 @@ type appResidency struct {
 	// finished by path, once the job is attached; peek is the archive peek
 	// run on each such file before it is marked complete (installVerification),
 	// whose failure message finished carries to the Resumed completion;
-	// parked receives the fault of a verification that could not complete. All
-	// five are set by New before anything can hydrate.
-	locate   func(jobName, filename string) (jobFile, error)
-	commit   func(ctx context.Context, j *job.Job, v []durability.FileVerdict) error
-	finished func(j *job.Job, fileIdx int, failMsg string)
-	peek     func(j *job.Job, fileIdx int) string
-	parked   func(j *job.Job, f *storagefault.Fault)
+	// parked receives the fault of a verification that could not complete;
+	// onVerifyChange, when non-nil, is called with mu released after a job
+	// enters or leaves verification. All six are set by New before anything
+	// can hydrate.
+	locate         func(jobName, filename string) (jobFile, error)
+	commit         func(ctx context.Context, j *job.Job, v []durability.FileVerdict) error
+	finished       func(j *job.Job, fileIdx int, failMsg string)
+	peek           func(j *job.Job, fileIdx int) string
+	parked         func(j *job.Job, f *storagefault.Fault)
+	onVerifyChange func()
 
 	// hydrating holds a claim on each job ID a Hydrate is in flight for,
 	// released when it returns; cancels holds the cancel of the context it
@@ -60,9 +64,13 @@ type appResidency struct {
 	// already resident, and the deferred release). The resident job's claim
 	// is taken and given back inside one mu span and never enters cancels, so
 	// no holder of mu sees it.
+	//
+	// verifying holds each job ID currently inside verifyAndAttach with at
+	// least one recorded written row. Guarded by mu; updated by setVerifying.
 	mu        sync.Mutex
 	hydrating keyedlatch.Latch
 	cancels   map[string]context.CancelFunc
+	verifying map[string]bool
 }
 
 func newAppResidency(lookup func(string) (*job.Job, bool), dir string, store recordReader, log *slog.Logger) *appResidency {
@@ -70,11 +78,41 @@ func newAppResidency(lookup func(string) (*job.Job, bool), dir string, store rec
 		log = slog.New(slog.DiscardHandler)
 	}
 	return &appResidency{
-		lookup:  lookup,
-		dir:     dir,
-		store:   store,
-		log:     log,
-		cancels: make(map[string]context.CancelFunc),
+		lookup:    lookup,
+		dir:       dir,
+		store:     store,
+		log:       log,
+		cancels:   make(map[string]context.CancelFunc),
+		verifying: make(map[string]bool),
+	}
+}
+
+// VerifyingJobs returns a snapshot of the job IDs currently verifying their
+// recorded files against disk during hydration, or nil when none are active.
+func (r *appResidency) VerifyingJobs() map[string]bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if len(r.verifying) == 0 {
+		return nil
+	}
+	return maps.Clone(r.verifying)
+}
+
+func (r *appResidency) setVerifying(id string, active bool) {
+	r.mu.Lock()
+	if active {
+		if r.verifying == nil {
+			r.verifying = make(map[string]bool)
+		}
+		r.verifying[id] = true
+	} else {
+		delete(r.verifying, id)
+	}
+	cb := r.onVerifyChange
+	r.mu.Unlock()
+	// --- No lock held below this line ---
+	if cb != nil {
+		cb()
 	}
 }
 
@@ -173,6 +211,10 @@ func (r *appResidency) Hydrate(ctx context.Context, id string) error {
 	files, rows, err := r.readRecord(ctx, id)
 	if err != nil {
 		return r.fault(ctx, j, storagefault.Classify("read record", "", err), err)
+	}
+	if len(rows) > 0 {
+		r.setVerifying(id, true)
+		defer r.setVerifying(id, false)
 	}
 	return r.verifyAndAttach(ctx, j, m, files, rows)
 }

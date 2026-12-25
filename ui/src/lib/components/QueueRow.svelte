@@ -13,6 +13,7 @@
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import Edit2 from '@lucide/svelte/icons/edit-2';
 	import AlertTriangle from '@lucide/svelte/icons/alert-triangle';
+	import Loader2 from '@lucide/svelte/icons/loader-2';
 	import Play from '@lucide/svelte/icons/play';
 	import Pause from '@lucide/svelte/icons/pause';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
@@ -145,14 +146,23 @@
 	let unwantedLabel = $derived(slot.labels?.includes('UNWANTED') ?? false);
 	let etaText = $derived(formatETA(slot.eta_seconds ?? 0));
 	let isDownloading = $derived(slot.current_stage === 'download');
+	let isVerifyingFiles = $derived(Boolean(slot.verifying_files) && !slot.progress_verified);
 	let inFlightArticles = $derived(slot.in_flight_articles ?? 0);
 	let statusBadgeText = $derived(
-		isDownloading && inFlightArticles > 0 ? `${slot.status} · ${inFlightArticles}` : slot.status
+		isVerifyingFiles
+			? isPaused
+				? 'Paused · Checking files'
+				: 'Checking files'
+			: isDownloading && inFlightArticles > 0
+				? `${slot.status} · ${inFlightArticles}`
+				: slot.status
 	);
 	let statusBadgeTitle = $derived(
-		isDownloading && inFlightArticles > 0
-			? `${inFlightArticles} ${inFlightArticles === 1 ? 'article' : 'articles'} in flight`
-			: undefined
+		isVerifyingFiles
+			? 'Reading back downloaded files from disk to verify progress'
+			: isDownloading && inFlightArticles > 0
+				? `${inFlightArticles} ${inFlightArticles === 1 ? 'article' : 'articles'} in flight`
+				: undefined
 	);
 
 	// All the fields that replaced the single Warning string, combined into
@@ -443,19 +453,22 @@
 	};
 
 	/**
-	 * Hint for the progress cell, keyed by the backend's progress_verified.
-	 * No arithmetic and no comparison of figures: the API says whether the
-	 * percentage has been checked against the files. Add a case here, never a
-	 * condition.
+	 * Hint for the progress cell, keyed by the backend's progress_verified
+	 * and verifying_files flags. No arithmetic and no comparison of figures:
+	 * the API says whether the percentage has been checked against the files
+	 * or is being checked now. Add a case here, never a condition.
 	 */
-	const PROGRESS_HINTS: Record<'verified' | 'unverified', string> = {
+	const PROGRESS_HINTS: Record<'verified' | 'verifying' | 'unverified', string> = {
 		verified: '',
+		verifying: 'Checking downloaded files on disk to verify progress.',
 		unverified:
 			'Progress from the download record; it is checked against the files when the job next runs.'
 	};
 
 	let progressVerified = $derived(slot.progress_verified);
-	let progressHint = $derived(PROGRESS_HINTS[progressVerified ? 'verified' : 'unverified']);
+	let progressHint = $derived(
+		PROGRESS_HINTS[progressVerified ? 'verified' : isVerifyingFiles ? 'verifying' : 'unverified']
+	);
 
 	function healthLabel(): { text: string; color: string; hint?: string } {
 		// An unrecognized state is a backend the UI has not caught up with.
@@ -592,7 +605,10 @@
 					'h-1.5 flex-1 bg-muted',
 					progressVerified
 						? isActive && 'animate-pulse'
-						: 'unverified bg-transparent ring-1 ring-inset ring-muted-foreground/60 [&>*]:bg-muted-foreground/30'
+						: cn(
+								'unverified bg-transparent ring-1 ring-inset ring-muted-foreground/60 [&>*]:bg-muted-foreground/30',
+								isVerifyingFiles && 'animate-pulse'
+							)
 				)}
 			/>
 			<span
@@ -622,10 +638,13 @@
 	</td>
 	<td class="px-5 py-3.5">
 		<Badge
-			variant={isPaused ? 'outline' : isPostProc ? 'secondary' : 'default'}
-			class="text-[11px] font-semibold px-2 py-0.5 rounded-full tabular-nums"
+			variant={isPaused ? 'outline' : isPostProc || isVerifyingFiles ? 'secondary' : 'default'}
+			class="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full tabular-nums"
 			title={statusBadgeTitle}
 		>
+			{#if isVerifyingFiles}
+				<Loader2 class="size-3 animate-spin" aria-hidden="true" />
+			{/if}
 			{statusBadgeText}
 		</Badge>
 	</td>

@@ -48,7 +48,7 @@ func TestBuildSlot_Par2HeldStaysTrueAfterDiscard(t *testing.T) {
 	}
 
 	rows := disp.List()
-	slot := buildSlot(rows[0], job, false, 0, 0, nil, "", 0)
+	slot := buildSlot(rows[0], job, false, 0, 0, nil, "", 0, false)
 	if !slot.Par2Held {
 		t.Error("Par2Held = false after DiscardDeferredPar2, want true — the badge must not disappear once the verdict comes back clean")
 	}

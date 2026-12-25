@@ -31,6 +31,8 @@ type NopApp struct {
 	StallReasonsVal map[string]string
 	// InFlightArticlesVal is what InFlightArticles reports, keyed by job ID.
 	InFlightArticlesVal map[string]int
+	// VerifyingJobsVal is what VerifyingJobs reports, keyed by job ID.
+	VerifyingJobsVal map[string]bool
 	// ReevaluatedVal counts ReevaluateStalls calls when non-nil, so a test can
 	// assert the API asked for one rather than only that it did not crash.
 	ReevaluatedVal *atomic.Int64
@@ -196,6 +198,11 @@ func (n NopApp) StallReason(jobID string) app.StallInfo {
 // InFlightArticles returns the configured per-job in-flight article counts.
 func (n NopApp) InFlightArticles() map[string]int {
 	return n.InFlightArticlesVal
+}
+
+// VerifyingJobs returns the configured per-job active file-verification flags.
+func (n NopApp) VerifyingJobs() map[string]bool {
+	return n.VerifyingJobsVal
 }
 
 // BinaryVersionsInfo is a stub.
