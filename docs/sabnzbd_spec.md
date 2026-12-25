@@ -1051,11 +1051,11 @@ GoNZBD's queue-level fields (`internal/api/queue.go`, `queueList`):
   job's priority moves its slot. Each slot carries `in_flight_articles` (the
   downloader's live dispatched-and-unresolved article count for that job,
   including requests buffered in server work channels). A running `Fetching`
-  job renders `status: "Paused"` under a global pause, and `status: "Queued"`
-  (matching `status=Queued`, not `status=Downloading`/`Fetching`) whenever
-  `in_flight_articles` is `0` — covering idle lease holders behind the lead
-  job, jobs waiting on propagation delay or server backoff, and jobs draining
-  final completions to disk.
+  job renders `status: "Paused"` under a global pause, and otherwise renders
+  `status: "Queued"` (matching `status=Queued`, not
+  `status=Downloading`/`Fetching`) when `in_flight_articles` is `0` — covering
+  idle lease holders behind the lead job, jobs waiting on propagation delay or
+  server backoff, and jobs draining final completions to disk.
 - `mb`, `mbleft`, `size` and `sizeleft` total every slot the `cat`, `status`
   and `search` filters select, before `start` and `limit` cut the page.
 - `speed` and `kbpersec` render one speed snapshot per request: `speed` in

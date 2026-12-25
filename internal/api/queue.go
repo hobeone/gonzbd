@@ -441,7 +441,7 @@ func queueStatus(rows []dispatch.Row, paused bool, inFlight map[string]int) (sta
 	for _, r := range rows {
 		v := r.View
 		switch {
-		case v.Running && v.State == job.Fetching && inFlight[r.ID] > 0:
+		case isActivelyFetching(v, inFlight[r.ID]):
 			return "Downloading", true
 		case v.Running && v.State == job.Fetching:
 			waiting = true
@@ -491,6 +491,13 @@ func queueTimeleft(speed float64, remaining int64, downloading bool) string {
 	return formatDuration(int(float64(remaining) / speed))
 }
 
+// isActivelyFetching reports whether v is a running Fetching job with at least
+// one article currently in flight. Shared by queueStatus and slotDisplayStatus
+// so queue-level status/ETA and per-slot status always agree.
+func isActivelyFetching(v job.RenderView, inFlight int) bool {
+	return v.Running && v.State == job.Fetching && inFlight > 0
+}
+
 // slotDisplayStatus returns the SABnzbd-vocabulary status shown for r in the
 // queue API. A running Fetching job (first-pass download or par2 re-fetch)
 // keeps its lease across a queue-wide pause, so paused overrides it to Paused;
@@ -506,7 +513,7 @@ func slotDisplayStatus(r dispatch.Row, paused bool, inFlight int) constants.Stat
 		if paused {
 			return constants.StatusPaused
 		}
-		if inFlight == 0 {
+		if !isActivelyFetching(r.View, inFlight) {
 			return constants.StatusQueued
 		}
 	}
@@ -558,7 +565,7 @@ func buildSlot(r dispatch.Row, j *job.Job, paused bool, speed float64, index int
 	var etaSeconds int
 	timeleft := "0:00:00"
 	etaStr := "unknown"
-	if !paused && displayStatus == constants.StatusDownloading &&
+	if (displayStatus == constants.StatusDownloading || displayStatus == constants.StatusFetching) &&
 		speed > noiseFloorBPS && remainingBytes > 0 {
 		etaSeconds = int(float64(remainingBytes) / speed)
 		timeleft = formatDuration(etaSeconds)
@@ -817,7 +824,7 @@ func (s *Server) queueJobDetail(w http.ResponseWriter, _ *http.Request, nzoID st
 
 	// The response describes this one job, so its top-level status and timeleft
 	// are the slot's own (buildSlot leaves timeleft at "0:00:00" unless the
-	// job is Downloading).
+	// job is Downloading or Fetching).
 	speedStr, kbPerSec := queueSpeedFields(speed)
 	timeleft := slot.Timeleft
 	respondJSON(w, http.StatusOK, queueResponse{

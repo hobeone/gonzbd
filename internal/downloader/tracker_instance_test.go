@@ -369,3 +369,40 @@ func TestDownloader_InFlightArticlesCountsOnlyRegisteredInstances(t *testing.T) 
 		t.Errorf("InFlightArticles() = %v; want map[j1:2 j2:3]", got)
 	}
 }
+
+// TestDownloader_StopClearsBufferedInFlightArticles pins that Stop clears
+// tracker in-flight entries left by requests still buffered in workCh when the
+// workers exit, so InFlightArticles reports empty while a reload drains before
+// swapping downloaders.
+func TestDownloader_StopClearsBufferedInFlightArticles(t *testing.T) {
+	t.Parallel()
+	disp := newTestDispatcher(t)
+	j := bareJob("j1")
+	addTestJob(t, disp, j, nil)
+
+	// Disabled server allocates workCh without spawning workers, so a buffered
+	// request stays in workCh across Stop just as unhandled buffered requests do
+	// when live workers exit on context cancel.
+	srv := checkedServer(config.ServerConfig{Name: "s1", Enable: false, Host: "127.0.0.1", Port: 1, Connections: 1})
+	d := New(disp, []*Server{srv}, nil, Options{}, slog.New(slog.DiscardHandler))
+	if err := d.Start(t.Context()); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+
+	req := &articleRequest{job: j, artIdx: 0}
+	d.tracker.Lock()
+	d.tracker.IncrementInFlightLocked(keyFor(j, 0))
+	d.tracker.Unlock()
+	d.workCh["s1"] <- req
+
+	if got := d.InFlightArticles(); got["j1"] != 1 {
+		t.Fatalf("before Stop: InFlightArticles() = %v; want j1=1", got)
+	}
+
+	if err := d.Stop(); err != nil {
+		t.Fatalf("Stop: %v", err)
+	}
+	if got := d.InFlightArticles(); len(got) != 0 {
+		t.Errorf("after Stop: InFlightArticles() = %v; want empty", got)
+	}
+}

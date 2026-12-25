@@ -40,7 +40,7 @@ The downloader pipeline operates across four isolated tiers of ownership:
 | Tier | Owned By | Responsibility | Lock / Synchronization |
 |---|---|---|---|
 | **Dispatcher** | Main loop (`run`) | Queue scanning, server selection, work fan-out via `workCh` sends | `Dispatcher.List()` / `Dispatcher.Job()` under dispatcher mutex; `optsMu` RLock for pass options. Never blocks on I/O. |
-| **Tracker** | `dispatchTracker` | In-flight deduplication, per-article try-bitmaps (`serverMask`), per-article, per-server connection-fault counts | Internal `tracker.Mutex`. Lock-held periods bounded to O(1) bitmap ops, except the whole-map scans (`Instances`, `DropInstances`, `TriedCounts`, `InFlightCounts`), which are O(entries). |
+| **Tracker** | `dispatchTracker` | In-flight deduplication, per-article try-bitmaps (`serverMask`), per-article, per-server connection-fault counts | Internal `tracker.Mutex`. Lock-held periods bounded to O(1) bitmap ops, except the whole-map scans (`Instances`, `DropInstances`, `TriedCounts`, `InFlightCounts`) and shutdown clear (`ClearInFlight`), which are O(entries). |
 | **Server state** | `Server` | Per-server penalty tracking, bad/good connection counters, optional-server auto-deactivation | `Server.mu` (RWMutex) for penalty/deactivation; atomic counters for bad/good. |
 | **Worker / Connection** | `connWorker` & `managedConn` | Pipelined NNTP network I/O (`nntp.Conn`), yEnc decoding, rate shaping, TLS | `managedConn.mu` for dial-coalescing only; `nntp.Conn` internal locks for pipelining. |
 
@@ -74,7 +74,8 @@ registered under its ID (`TestCancel_AnInstanceHoldingNoLeaseIsNotAborted`).
 `DropInstances` is the tracker's one deleter of whole instances' entries, and
 the reap is its one caller: `git grep -n 'DropInstances(' -- '*.go' ':!*_test.go'`
 finds 3 lines: the declaration, that call, and the line in `tracker.go` quoting
-the pattern back at itself.
+the pattern back at itself. `Downloader.Stop` clears remaining in-flight entries
+via `ClearInFlight` once all workers have exited.
 
 ## State machines
 

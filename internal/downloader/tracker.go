@@ -208,7 +208,8 @@ func (m *dispatchTracker) Instances() []instanceRef {
 // DropInstances removes every try-list, in-flight and connection-fault entry
 // made for one of the given instances. It is the tracker's one deleter of
 // whole instances' entries; the per-article deleters are DecrementInFlight,
-// UnmarkTried, UnmarkTriedAfterFault and ClearTried. Downloader.reapTracker is its caller:
+// UnmarkTried, UnmarkTriedAfterFault and ClearTried, and ClearInFlight drops
+// all in-flight entries on Downloader.Stop. Downloader.reapTracker is its caller:
 // `git grep -n 'DropInstances(' -- '*.go' ':!*_test.go'` finds 3 lines: that
 // call, this declaration, and the line quoting the pattern.
 func (m *dispatchTracker) DropInstances(stale map[weak.Pointer[job.Job]]struct{}) {
@@ -252,6 +253,15 @@ func (m *dispatchTracker) InFlightCounts() map[instanceRef]int {
 		out[instanceRef{jobID: k.jobID, inst: k.inst}] += n
 	}
 	return out
+}
+
+// ClearInFlight drops every in-flight entry. Called by Downloader.Stop after
+// all workers have exited, so requests still buffered in workCh do not keep
+// reporting as in-flight while a reload drains before swapping downloaders.
+func (m *dispatchTracker) ClearInFlight() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	clear(m.inFlight)
 }
 
 // Len returns the number of tracked entries. Self-locking.

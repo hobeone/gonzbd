@@ -2,41 +2,29 @@ package app
 
 import (
 	"context"
-	"sync"
 	"testing"
 	"time"
 )
 
 type metricsEventRecorder struct {
-	mu       sync.Mutex
+	syncRecordingEmitter
 	onMetric func(tick int)
 	ticks    int
-	queueUpd int
 }
 
 func (r *metricsEventRecorder) Broadcast(ev Event) {
-	r.mu.Lock()
-	switch ev.Type {
-	case "queue_updated":
-		r.queueUpd++
-		r.mu.Unlock()
-	case "metrics":
-		r.ticks++
-		tick := r.ticks
-		fn := r.onMetric
-		r.mu.Unlock()
-		if fn != nil {
-			fn(tick)
-		}
-	default:
-		r.mu.Unlock()
+	r.syncRecordingEmitter.Broadcast(ev)
+	if ev.Type != "metrics" {
+		return
 	}
-}
-
-func (r *metricsEventRecorder) queueUpdates() int {
 	r.mu.Lock()
-	defer r.mu.Unlock()
-	return r.queueUpd
+	r.ticks++
+	tick := r.ticks
+	fn := r.onMetric
+	r.mu.Unlock()
+	if fn != nil {
+		fn(tick)
+	}
 }
 
 // TestRunMetricsPush_EmitsQueueUpdatedOnInFlightChangeAtZeroSpeed pins that
@@ -64,21 +52,21 @@ func TestRunMetricsPush_EmitsQueueUpdatedOnInFlightChangeAtZeroSpeed(t *testing.
 			//   tick 5: observe tick 4's emission and cancel
 			switch tick {
 			case 1:
-				seen[0] = rec.queueUpdates()
+				seen[0] = rec.countQueueUpdated()
 				fd.mu.Lock()
 				fd.inFlight = map[string]int{"j1": 4}
 				fd.mu.Unlock()
 			case 2:
-				seen[1] = rec.queueUpdates()
+				seen[1] = rec.countQueueUpdated()
 			case 3:
-				seen[2] = rec.queueUpdates()
+				seen[2] = rec.countQueueUpdated()
 				fd.mu.Lock()
 				fd.inFlight = nil
 				fd.mu.Unlock()
 			case 4:
-				seen[3] = rec.queueUpdates()
+				seen[3] = rec.countQueueUpdated()
 			case 5:
-				seen[4] = rec.queueUpdates()
+				seen[4] = rec.countQueueUpdated()
 				cancel()
 			}
 		},

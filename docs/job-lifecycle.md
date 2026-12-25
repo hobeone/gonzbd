@@ -1182,10 +1182,10 @@ at every one.
 The queue HTTP API (`internal/api/queue.go`, `slotDisplayStatus`) adds one
 display refinement on top of `Row.Status()` for a running `Fetching` row: under
 a queue-wide pause (where a `Fetching` job retains its lease while the
-downloader is paused) it renders `Paused`, and when the downloader reports zero
-in-flight articles for the job it renders `Queued` instead of `Downloading` or
-`Fetching`. Both `filterQueueSlots` and `buildSlot` call that helper; `sched`
-and `job.ToSABnzbd` stay unaware of downloader worker activity.
+downloader is paused) it renders `Paused`, and otherwise, when the downloader
+reports zero in-flight articles for the job, it renders `Queued` instead of
+`Downloading` or `Fetching`. Both `filterQueueSlots` and `buildSlot` call that
+helper; `sched` and `job.ToSABnzbd` stay unaware of downloader worker activity.
 
 The receiver is `Row` rather than `Job` because `ToSABnzbd` needs facts
 `internal/job` cannot produce. The dependency runs one way — `internal/sched`

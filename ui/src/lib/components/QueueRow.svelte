@@ -140,7 +140,8 @@
 	let hasFailed = $derived(slot.failed_bytes > 0);
 	// The backend labels the job whether it is still blocked or already
 	// approved, and the label does not say which. Only the user's resume
-	// approves, so the hint offers resume when the job is paused.
+	// approves, so the hint offers resume when the job itself is paused
+	// (user_paused).
 	let unwantedLabel = $derived(slot.labels?.includes('UNWANTED') ?? false);
 	let etaText = $derived(formatETA(slot.eta_seconds ?? 0));
 	let isDownloading = $derived(slot.current_stage === 'download');
@@ -158,11 +159,11 @@
 	// one badge rather than an {:else if} ladder — a ladder would silently
 	// hide every reason but the first-matched, recreating in Svelte the same
 	// clobbering the backend split was written to eliminate. duplicate_reason
-	// is included unconditionally rather than gated on isPaused: it names a
+	// is included unconditionally rather than gated on user_paused: it names a
 	// permanent ingest-time fact ("this WAS a duplicate"), which stays true
 	// and worth showing whether or not the job is currently paused — unlike
 	// WarningsBanner's "added in paused state" headline, which is a claim
-	// about CURRENT state and does need that gate.
+	// about CURRENT state and requires both user_paused and Paused status.
 	//
 	// Deduplicated by text: stall_reason and a redundant field can carry the
 	// identical sentence (e.g. a fixture, or a fault whose wording matches an
@@ -380,6 +381,8 @@
 			} else {
 				await pauseJob(slot.nzo_id);
 			}
+		} catch (err) {
+			showToast(err instanceof Error ? err.message : String(err));
 		} finally {
 			acting = false;
 		}
@@ -809,7 +812,7 @@
 						</select>
 					</div>
 				</div>
-				{#if (slot.articles_remaining ?? 0) > 0}
+				{#if slot.progress_verified && (slot.articles_remaining ?? 0) > 0}
 					<div>
 						<span class="text-m3-primary text-[10px] font-bold uppercase tracking-wider"
 							>Articles Left</span

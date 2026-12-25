@@ -128,6 +128,19 @@ describe('WarningsBanner', () => {
 		expect(container.querySelector('.rounded-lg')).toBeNull();
 	});
 
+	it('does not count a duplicate paused mid-postproc while still running', () => {
+		// Pausing during post-processing sets user_paused immediately while the
+		// current step keeps running (e.g. Extracting). Require both user_paused
+		// and status === 'Paused'.
+		vi.mocked(getQueueSlots).mockReturnValue([
+			{ nzo_id: '1', status: 'Extracting', user_paused: true, duplicate_reason: 'Duplicate NZB' }
+		] as unknown as QueueSlot[]);
+		const { container } = render(WarningsBanner);
+
+		expect(screen.queryByText('Duplicate NZBs found:')).not.toBeInTheDocument();
+		expect(container.querySelector('.rounded-lg')).toBeNull();
+	});
+
 	it('shows warning count when warnings exist', () => {
 		vi.mocked(getWarningCount).mockReturnValue(3);
 		vi.mocked(getWarnings).mockReturnValue(['warn1', 'warn2', 'warn3']);

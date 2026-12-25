@@ -263,6 +263,69 @@ func TestQueueList_IdlePar2RefetchRendersQueued(t *testing.T) {
 	}
 }
 
+// TestQueueList_ActivePar2RefetchHasSlotETA pins that an actively fetching
+// par2 re-fetch slot (StatusFetching with in-flight articles and non-zero
+// speed) computes its own slot ETA matching the queue-level timeleft, while
+// idle and globally paused re-fetches keep a zero ETA.
+func TestQueueList_ActivePar2RefetchHasSlotETA(t *testing.T) {
+	t.Parallel()
+	const speed = 2 * 1024 * 1024 // 2 MiB/s
+	inFlight := map[string]int{}
+	s, q := newInFlightQueueServer(t, speed, inFlight)
+
+	tj := addNamedLargeTestJob(t, q, "par2eta", 10) // 10 MiB -> 5s at 2 MiB/s
+	if err := q.SetStatusIf(tj.ID, constants.StatusDownloading, constants.StatusQueued); err != nil {
+		t.Fatalf("SetStatusIf: %v", err)
+	}
+	j, ok := q.disp.Job(tj.ID)
+	if !ok {
+		t.Fatalf("Job(%s) missing", tj.ID)
+	}
+	if err := j.SetNext(job.Assessing); err != nil {
+		t.Fatalf("SetNext(Assessing): %v", err)
+	}
+	if err := j.Transition(job.Assessing); err != nil {
+		t.Fatalf("Transition(Assessing): %v", err)
+	}
+	if err := j.SetNext(job.Fetching); err != nil {
+		t.Fatalf("SetNext(Fetching): %v", err)
+	}
+	if err := j.Transition(job.Fetching); err != nil {
+		t.Fatalf("Transition(Fetching): %v", err)
+	}
+	q.disp.Tick(context.Background())
+	q.disp.Tick(context.Background())
+
+	// Active par2 re-fetch gets slot ETA and detail ETA.
+	inFlight[tj.ID] = 5
+	_, slots := getInFlightSlots(t, s, "")
+	if len(slots) != 1 || slots[0].Status != "Fetching" {
+		t.Fatalf("active par2 re-fetch = %+v; want 1 Fetching slot", slots)
+	}
+	if slots[0].ETASeconds != 5 || slots[0].Timeleft != "0:00:05" {
+		t.Errorf("active par2 re-fetch ETA = (%d, %q); want (5, 0:00:05)", slots[0].ETASeconds, slots[0].Timeleft)
+	}
+	_, detail := getInFlightSlots(t, s, "&nzo_id="+tj.ID+"&files=1")
+	if len(detail) != 1 || detail[0].Timeleft != "0:00:05" {
+		t.Errorf("active par2 re-fetch detail = %+v; want timeleft 0:00:05", detail)
+	}
+
+	// Idle par2 re-fetch renders Queued with zero ETA.
+	delete(inFlight, tj.ID)
+	_, slots = getInFlightSlots(t, s, "")
+	if len(slots) != 1 || slots[0].Status != "Queued" || slots[0].ETASeconds != 0 || slots[0].Timeleft != "0:00:00" {
+		t.Errorf("idle par2 re-fetch = %+v; want Queued with zero ETA", slots)
+	}
+
+	// Globally paused par2 re-fetch renders Paused with zero ETA even if in-flight > 0.
+	inFlight[tj.ID] = 5
+	q.disp.Pause()
+	_, slots = getInFlightSlots(t, s, "")
+	if len(slots) != 1 || slots[0].Status != "Paused" || slots[0].ETASeconds != 0 || slots[0].Timeleft != "0:00:00" {
+		t.Errorf("paused par2 re-fetch = %+v; want Paused with zero ETA", slots)
+	}
+}
+
 type callCountingInFlightApp struct {
 	apitest.NopApp
 	calls *int

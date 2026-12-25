@@ -607,6 +607,7 @@ func (d *Downloader) Stop() error {
 	d.log.Debug("stopping")
 	d.cancel()
 	d.wg.Wait()
+	d.tracker.ClearInFlight()
 	close(d.completions)
 	d.log.Info("stopped")
 	return nil

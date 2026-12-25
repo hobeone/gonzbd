@@ -210,6 +210,16 @@ describe('QueueRow', () => {
 		expect(pauseJob).not.toHaveBeenCalled();
 	});
 
+	it('shows a toast when pauseJob fails', async () => {
+		const msg = 'server error pausing job';
+		vi.mocked(pauseJob).mockRejectedValueOnce(new Error(msg));
+		render(QueueRow, { slot: baseSlot, onremove: vi.fn() });
+
+		await fireEvent.click(screen.getByTitle('Pause'));
+
+		await vi.waitFor(() => expect(showToast).toHaveBeenCalledWith(msg));
+	});
+
 	// ── Warning display ──
 
 	it('shows an icon and text when slot.ingest_anomaly is set', () => {
@@ -1047,6 +1057,28 @@ describe('QueueRow', () => {
 			expect(screen.getByText('42')).toBeInTheDocument();
 			expect(screen.queryByText('ETA')).toBeNull();
 			expect(screen.queryByText('Current File')).toBeNull();
+		});
+
+		it('hides Articles Left in the drawer while progress is unverified', async () => {
+			vi.mocked(fetchQueueJobDetail).mockResolvedValue({
+				status: true,
+				queue: { slots: [{ ...baseSlot, files: [] }] }
+			} as unknown as QueueResponse);
+			const { container } = render(QueueRow, {
+				slot: {
+					...baseSlot,
+					status: 'Paused',
+					user_paused: true,
+					progress_verified: false,
+					articles_remaining: 42
+				},
+				onremove: () => {}
+			});
+
+			const row = container.querySelector('tr[class*="cursor-pointer"]') as HTMLElement;
+			await fireEvent.click(row);
+
+			expect(screen.queryByText('Articles Left')).toBeNull();
 		});
 	});
 });
