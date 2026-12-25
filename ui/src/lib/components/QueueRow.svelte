@@ -147,22 +147,11 @@
 	let etaText = $derived(formatETA(slot.eta_seconds ?? 0));
 	let isDownloading = $derived(slot.current_stage === 'download');
 	let isVerifyingFiles = $derived(Boolean(slot.verifying_files) && !slot.progress_verified);
-	let inFlightArticles = $derived(slot.in_flight_articles ?? 0);
 	let statusBadgeText = $derived(
-		isVerifyingFiles
-			? isPaused
-				? 'Paused · Checking files'
-				: 'Checking files'
-			: isDownloading && inFlightArticles > 0
-				? `${slot.status} · ${inFlightArticles}`
-				: slot.status
+		isVerifyingFiles ? (isPaused ? 'Paused · Checking files' : 'Checking files') : slot.status
 	);
 	let statusBadgeTitle = $derived(
-		isVerifyingFiles
-			? 'Reading back downloaded files from disk to verify progress'
-			: isDownloading && inFlightArticles > 0
-				? `${inFlightArticles} ${inFlightArticles === 1 ? 'article' : 'articles'} in flight`
-				: undefined
+		isVerifyingFiles ? 'Reading back downloaded files from disk to verify progress' : undefined
 	);
 
 	// All the fields that replaced the single Warning string, combined into
@@ -639,7 +628,7 @@
 	<td class="px-5 py-3.5">
 		<Badge
 			variant={isPaused ? 'outline' : isPostProc || isVerifyingFiles ? 'secondary' : 'default'}
-			class="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full tabular-nums"
+			class="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full"
 			title={statusBadgeTitle}
 		>
 			{#if isVerifyingFiles}

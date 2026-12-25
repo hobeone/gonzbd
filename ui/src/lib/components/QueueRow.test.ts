@@ -1012,8 +1012,8 @@ describe('QueueRow', () => {
 		});
 	});
 
-	describe('active article count badge', () => {
-		it('appends in-flight article count on Downloading badge', () => {
+	describe('status badge and drawer visibility', () => {
+		it('renders plain status without appending in-flight article count', () => {
 			render(QueueRow, {
 				slot: {
 					...baseSlot,
@@ -1023,49 +1023,13 @@ describe('QueueRow', () => {
 				},
 				onremove: () => {}
 			});
-			const badge = screen.getByText('Downloading · 12');
-			expect(badge).toBeInTheDocument();
-			expect(badge).toHaveAttribute('title', '12 articles in flight');
-		});
-
-		it('uses singular tooltip when 1 article is in flight', () => {
-			render(QueueRow, {
-				slot: {
-					...baseSlot,
-					status: 'Downloading',
-					current_stage: 'download',
-					in_flight_articles: 1
-				},
-				onremove: () => {}
-			});
-			const badge = screen.getByText('Downloading · 1');
-			expect(badge).toHaveAttribute('title', '1 article in flight');
-		});
-
-		it('appends in-flight article count on Fetching (par2 re-fetch) badge', () => {
-			render(QueueRow, {
-				slot: { ...baseSlot, status: 'Fetching', current_stage: 'download', in_flight_articles: 4 },
-				onremove: () => {}
-			});
-			expect(screen.getByText('Fetching · 4')).toBeInTheDocument();
-		});
-
-		it('omits count when in_flight_articles is 0', () => {
-			render(QueueRow, {
-				slot: {
-					...baseSlot,
-					status: 'Downloading',
-					current_stage: 'download',
-					in_flight_articles: 0
-				},
-				onremove: () => {}
-			});
 			const badge = screen.getByText('Downloading');
 			expect(badge).toBeInTheDocument();
 			expect(badge).not.toHaveAttribute('title');
+			expect(screen.queryByText(/Downloading ·/)).toBeNull();
 		});
 
-		it('omits count for non-download stages like Queued or Paused', () => {
+		it('hides current_file preview for Queued slots', () => {
 			render(QueueRow, {
 				slot: {
 					...baseSlot,
@@ -1079,19 +1043,6 @@ describe('QueueRow', () => {
 			});
 			expect(screen.getByText('Queued')).toBeInTheDocument();
 			expect(screen.queryByText(/↓ part01\.rar/)).toBeNull();
-
-			render(QueueRow, {
-				slot: {
-					...baseSlot,
-					status: 'Paused',
-					current_stage: 'paused',
-					in_flight_articles: 3
-				},
-				onremove: () => {}
-			});
-			const pausedBadge = screen.getByText('Paused');
-			expect(pausedBadge).toBeInTheDocument();
-			expect(pausedBadge).not.toHaveAttribute('title');
 		});
 
 		it('shows Articles Left in the drawer for a Queued slot while hiding ETA and Current File', async () => {
