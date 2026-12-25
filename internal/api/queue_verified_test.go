@@ -1,8 +1,12 @@
 package api
 
 import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 
+	"github.com/hobeone/gonzbd/internal/api/apitest"
 	"github.com/hobeone/gonzbd/internal/dispatch"
 	"github.com/hobeone/gonzbd/internal/job"
 )
@@ -40,7 +44,7 @@ func TestBuildSlot_ProgressVerified(t *testing.T) {
 	if j.AllVerified() {
 		t.Fatal("fixture guard: seeded job reports AllVerified")
 	}
-	if slot := buildSlot(row, j, false, 0, 0, nil, "", 0); slot.ProgressVerified {
+	if slot := buildSlot(row, j, false, 0, 0, nil, "", 0, false); slot.ProgressVerified {
 		t.Error("ProgressVerified = true for a job whose files are all unverified")
 	}
 	for fi := range 2 {
@@ -48,7 +52,7 @@ func TestBuildSlot_ProgressVerified(t *testing.T) {
 			t.Fatalf("InstallFileVerification(%d): %v", fi, err)
 		}
 	}
-	if slot := buildSlot(row, j, false, 0, 0, nil, "", 0); !slot.ProgressVerified {
+	if slot := buildSlot(row, j, false, 0, 0, nil, "", 0, false); !slot.ProgressVerified {
 		t.Error("ProgressVerified = false after every file was verified")
 	}
 }
@@ -60,7 +64,7 @@ func TestBuildSlot_ProgressVerified_PartiallyVerified(t *testing.T) {
 	if _, err := j.InstallFileVerification(job.FileVerification{FileIdx: 0}); err != nil {
 		t.Fatalf("InstallFileVerification: %v", err)
 	}
-	if slot := buildSlot(row, j, false, 0, 0, nil, "", 0); slot.ProgressVerified {
+	if slot := buildSlot(row, j, false, 0, 0, nil, "", 0, false); slot.ProgressVerified {
 		t.Error("ProgressVerified = true with file 1 still unverified")
 	}
 }
@@ -74,7 +78,7 @@ func TestBuildSlot_ProgressVerified_FreshJob(t *testing.T) {
 		t.Fatalf("AttachContent: %v", err)
 	}
 	row := dispatch.Row{ID: "f1", Header: dispatch.Header{Name: "f.nzb", Bytes: 10}}
-	if slot := buildSlot(row, j, false, 0, 0, nil, "", 0); !slot.ProgressVerified {
+	if slot := buildSlot(row, j, false, 0, 0, nil, "", 0, false); !slot.ProgressVerified {
 		t.Error("ProgressVerified = false for a freshly ingested job")
 	}
 }
@@ -87,7 +91,7 @@ func TestBuildSlot_ProgressVerified_NoProgress(t *testing.T) {
 	t.Parallel()
 	j := job.New("np", "np.nzb", job.Policy{})
 	row := dispatch.Row{ID: "np", Header: dispatch.Header{Name: "np.nzb", Bytes: 300}}
-	if slot := buildSlot(row, j, false, 0, 0, nil, "", 0); !slot.ProgressVerified {
+	if slot := buildSlot(row, j, false, 0, 0, nil, "", 0, false); !slot.ProgressVerified {
 		t.Error("ProgressVerified = false for a job with no progress record")
 	}
 	if got := buildQueueFiles(j); len(got) != 0 {
@@ -99,7 +103,7 @@ func TestBuildSlot_ProgressVerified_NoProgress(t *testing.T) {
 func TestBuildSlot_ProgressVerified_JobGone(t *testing.T) {
 	t.Parallel()
 	row := dispatch.Row{ID: "gone", Header: dispatch.Header{Name: "g.nzb", Bytes: 300}}
-	if slot := buildSlot(row, nil, false, 0, 0, nil, "", 0); !slot.ProgressVerified {
+	if slot := buildSlot(row, nil, false, 0, 0, nil, "", 0, false); !slot.ProgressVerified {
 		t.Error("ProgressVerified = false for a row with no job")
 	}
 }
@@ -117,5 +121,84 @@ func TestBuildQueueFiles_ReportsPerFileVerified(t *testing.T) {
 	got = buildQueueFiles(j)
 	if got[0].Verified || !got[1].Verified {
 		t.Errorf("after verifying file 1 = %+v, want only file 1 verified", got)
+	}
+}
+
+type callCountingVerifyingApp struct {
+	apitest.NopApp
+	calls *int
+}
+
+func (a callCountingVerifyingApp) VerifyingJobs() map[string]bool {
+	*a.calls++
+	return a.VerifyingJobsVal
+}
+
+// TestQueueAPI_VerifyingFiles pins that both the queue listing and the
+// single-job detail endpoint populate verifying_files from StatusReporter
+// without altering the SABnzbd §10 status string, and that queueList snapshots
+// VerifyingJobs once per request.
+func TestQueueAPI_VerifyingFiles(t *testing.T) {
+	t.Parallel()
+	s, q := testQueueServer(t)
+	j1 := addTestJob(t, q, testAddOptions{Filename: "verifying.nzb"})
+	j2 := addTestJob(t, q, testAddOptions{Filename: "idle.nzb"})
+
+	calls := 0
+	s.status = callCountingVerifyingApp{
+		Dispatcher:       q.disp,
+		VerifyingJobsVal: map[string]bool{j1.ID: true},
+		calls:            &calls,
+	}
+
+	type slotWire struct {
+		NzoID          string `json:"nzo_id"`
+		Status         string `json:"status"`
+		VerifyingFiles bool   `json:"verifying_files"`
+	}
+	decodeSlots := func(t *testing.T, url string) []slotWire {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodGet, url, nil)
+		rr := httptest.NewRecorder()
+		s.queueList(rr, req)
+		if rr.Code != http.StatusOK {
+			t.Fatalf("GET %s status = %d, want 200 (body: %s)", url, rr.Code, rr.Body.String())
+		}
+		var resp struct {
+			Queue struct {
+				Slots []slotWire `json:"slots"`
+			} `json:"queue"`
+		}
+		if err := json.NewDecoder(rr.Body).Decode(&resp); err != nil {
+			t.Fatalf("decode %s: %v", url, err)
+		}
+		return resp.Queue.Slots
+	}
+
+	slots := decodeSlots(t, "/api?mode=queue")
+	if len(slots) != 2 {
+		t.Fatalf("len(slots) = %d, want 2", len(slots))
+	}
+	if calls != 1 {
+		t.Errorf("VerifyingJobs call count on list = %d, want 1", calls)
+	}
+	byID := map[string]slotWire{slots[0].NzoID: slots[0], slots[1].NzoID: slots[1]}
+	if !byID[j1.ID].VerifyingFiles {
+		t.Errorf("list slot %s: VerifyingFiles = false, want true", j1.ID)
+	}
+	if byID[j1.ID].Status != "Queued" {
+		t.Errorf("list slot %s: Status = %q, want Queued (SABnzbd §10 unchanged)", j1.ID, byID[j1.ID].Status)
+	}
+	if byID[j2.ID].VerifyingFiles {
+		t.Errorf("list slot %s: VerifyingFiles = true, want false", j2.ID)
+	}
+
+	detail1 := decodeSlots(t, "/api?mode=queue&nzo_id="+j1.ID+"&files=1")
+	if len(detail1) != 1 || !detail1[0].VerifyingFiles {
+		t.Errorf("detail slot %s = %+v, want VerifyingFiles=true", j1.ID, detail1)
+	}
+	detail2 := decodeSlots(t, "/api?mode=queue&nzo_id="+j2.ID+"&files=1")
+	if len(detail2) != 1 || detail2[0].VerifyingFiles {
+		t.Errorf("detail slot %s = %+v, want VerifyingFiles=false", j2.ID, detail2)
 	}
 }

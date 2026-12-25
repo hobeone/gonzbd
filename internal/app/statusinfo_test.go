@@ -4,6 +4,7 @@ import (
 	"context"
 	"path/filepath"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -255,9 +256,61 @@ type mockProgressCounters struct {
 func (m mockProgressCounters) ProgressFigures() (int64, int64, int64) {
 	return m.expected, m.remaining, m.failed
 }
-func (m mockProgressCounters) ExpectedBytes() int64      { return m.expected }
-func (m mockProgressCounters) FailedBytes() int64        { return m.failed }
-func (m mockProgressCounters) RemainingBytes() int64     { return m.remaining }
+func (m mockProgressCounters) ExpectedBytes() int64  { return m.expected }
+func (m mockProgressCounters) FailedBytes() int64    { return m.failed }
+func (m mockProgressCounters) RemainingBytes() int64 { return m.remaining }
+
+// TestApplication_VerifyingJobsAndNewWiring pins that Application.VerifyingJobs
+// delegates to residency and that New wires residency.onVerifyChange to emit
+// queue_updated events.
+func TestApplication_VerifyingJobsAndNewWiring(t *testing.T) {
+	t.Parallel()
+
+	var mu sync.Mutex
+	var events []Event
+	emitter := &funcEmitter{fn: func(e Event) {
+		mu.Lock()
+		events = append(events, e)
+		mu.Unlock()
+	}}
+
+	cfg := testConfig(t.TempDir(), t.TempDir(), t.TempDir())
+	application, err := New(cfg, nil, WithEventEmitter(emitter))
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	defer application.Shutdown()
+	if got := application.VerifyingJobs(); got != nil {
+		t.Fatalf("initial VerifyingJobs() = %v, want nil", got)
+	}
+
+	application.residency.setVerifying("job-v", true)
+	if got := application.VerifyingJobs(); !got["job-v"] || len(got) != 1 {
+		t.Errorf("during verifying: VerifyingJobs() = %v, want map[job-v:true]", got)
+	}
+	application.residency.setVerifying("job-v", false)
+	if got := application.VerifyingJobs(); got != nil {
+		t.Errorf("after verifying: VerifyingJobs() = %v, want nil", got)
+	}
+
+	mu.Lock()
+	defer mu.Unlock()
+	queueUpdates := 0
+	for _, e := range events {
+		if e.Type == "queue_updated" {
+			queueUpdates++
+		}
+	}
+	if queueUpdates != 2 {
+		t.Errorf("queue_updated events emitted = %d, want 2 (enter + exit)", queueUpdates)
+	}
+}
+
+type funcEmitter struct {
+	fn func(Event)
+}
+
+func (f *funcEmitter) Broadcast(e Event)                 { f.fn(e) }
 func (m mockProgressCounters) ContentFailedBytes() int64 { return m.failed }
 
 func TestDurableBytesOf_ClampsNegativeValues(t *testing.T) {

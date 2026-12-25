@@ -153,6 +153,13 @@ func TestNopApp_Contract(t *testing.T) {
 	if got := withInFlight.InFlightArticles(); got["job1"] != 5 {
 		t.Errorf("InFlightArticles() = %v, want map[job1:5]", got)
 	}
+	if verifying := app.VerifyingJobs(); verifying != nil {
+		t.Errorf("VerifyingJobs() = %v on an unconfigured NopApp, want nil", verifying)
+	}
+	withVerifying := NopApp{VerifyingJobsVal: map[string]bool{"job1": true}}
+	if got := withVerifying.VerifyingJobs(); !got["job1"] {
+		t.Errorf("VerifyingJobs() = %v, want map[job1:true]", got)
+	}
 	// ReevaluateStalls must tolerate a nil counter — most tests do not wire
 	// one — and must count when one is present, or the R19 "on user action"
 	// assertions in internal/api would pass against a handler that never asks.

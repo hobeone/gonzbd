@@ -79,6 +79,10 @@ type StatusReporter interface {
 	// per job ID. Snapshotted once per request so queueList reads the
 	// downloader tracker once rather than once per job.
 	InFlightArticles() map[string]int
+	// VerifyingJobs returns the set of job IDs currently verifying their
+	// recorded files against disk during hydration, or nil when none are active.
+	// Snapshotted once per request.
+	VerifyingJobs() map[string]bool
 	// StallReason returns one job's stall state, for the single-job detail
 	// endpoint. Separate from the map above so the drawer does not build a
 	// snapshot of every job in the queue to read one entry out of it.

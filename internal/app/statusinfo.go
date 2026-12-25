@@ -119,6 +119,13 @@ func (app *Application) StallReasons() map[string]string {
 	return out
 }
 
+// VerifyingJobs returns a snapshot of the job IDs currently verifying their
+// recorded files against disk during hydration, or nil when none are active.
+// Snapshotted once per queue listing request.
+func (app *Application) VerifyingJobs() map[string]bool {
+	return app.residency.VerifyingJobs()
+}
+
 // ProgressByteCounters is the subset of JobProgress that DurableBytesOf requires.
 type ProgressByteCounters interface {
 	ProgressFigures() (expected, remaining, failed int64)

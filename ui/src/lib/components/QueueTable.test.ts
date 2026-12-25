@@ -112,4 +112,26 @@ describe('QueueTable', () => {
 
 		expect(screen.getByText(/Connection refused/)).toBeInTheDocument();
 	});
+
+	it('shows rebuilding banner only when at least one slot is verifying_files', () => {
+		const { unmount } = render(QueueTable);
+		expect(screen.queryByTestId('verifying-files-banner')).toBeNull();
+		unmount();
+
+		vi.mocked(getQueueSlots).mockReturnValue([
+			{ ...mockSlots[0], verifying_files: true }
+		] as unknown as QueueSlot[]);
+		const single = render(QueueTable);
+		expect(screen.getByTestId('verifying-files-banner')).toHaveTextContent(
+			/Checking downloaded files on disk to rebuild state before resuming 1 job/
+		);
+		single.unmount();
+
+		vi.mocked(getQueueSlots).mockReturnValue([
+			{ ...mockSlots[0], nzo_id: '1', verifying_files: true },
+			{ ...mockSlots[0], nzo_id: '2', verifying_files: true }
+		] as unknown as QueueSlot[]);
+		render(QueueTable);
+		expect(screen.getByTestId('verifying-files-banner')).toHaveTextContent(/2 jobs/);
+	});
 });

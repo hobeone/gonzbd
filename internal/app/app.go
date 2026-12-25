@@ -464,6 +464,9 @@ func New(cfg *config.Config, repo *history.Repository, opts ...func(*Application
 	app.residency.finished = app.enqueueResumedCompletion
 	app.residency.peek = app.peekResumedFile
 	app.residency.parked = app.parkVerifyFault
+	app.residency.onVerifyChange = func() {
+		app.emit(Event{Type: "queue_updated"})
+	}
 	app.runner = newAppRunner(app)
 	app.dispatcher = dispatch.New(
 		maxActiveJobs, // config.Validate refuses a value below 1

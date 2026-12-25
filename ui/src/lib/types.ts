@@ -62,6 +62,9 @@ export interface QueueSlot {
 	/** Bytes written: the encoded size of resolved articles. The key keeps its old name; it does not mean fsynced. */
 	bytes_durable: number;
 	progress_verified: boolean;
+	/** True while hydration is actively reading back and verifying this job's
+	 *  recorded files against disk (e.g., after a restart). */
+	verifying_files?: boolean;
 	failed_bytes: number;
 	recovery_bytes: number;
 	recovery_files: number;

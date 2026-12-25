@@ -890,6 +890,30 @@ describe('QueueRow', () => {
 			expect(screen.queryByText(HINT)).toBeNull();
 		});
 
+		it('shows Checking files badge and active hint while verifying_files is true', () => {
+			const VERIFYING_HINT =
+				'Checking downloaded files on disk to verify progress before resuming.';
+			const { container } = render(QueueRow, {
+				slot: {
+					...baseSlot,
+					status: 'Queued',
+					current_stage: 'queued',
+					progress_verified: false,
+					verifying_files: true
+				},
+				onremove: () => {}
+			});
+			const badge = screen.getByText('Checking files');
+			expect(badge).toBeInTheDocument();
+			expect(badge.getAttribute('title')).toContain('Reading back downloaded files');
+			expect(screen.queryByText('Queued')).toBeNull();
+			const bar = container.querySelector('[role="progressbar"].unverified');
+			expect(bar).toBeTruthy();
+			expect(bar?.className).toContain('animate-pulse');
+			expect(screen.getByTestId('progress-cell').getAttribute('title')).toBe(VERIFYING_HINT);
+			expect(screen.getByText(VERIFYING_HINT, { selector: '.sr-only' })).toBeInTheDocument();
+		});
+
 		async function openDrawer(files: unknown[]) {
 			vi.mocked(fetchQueueJobDetail).mockResolvedValue({
 				status: true,
