@@ -28,7 +28,7 @@
 		return getQueue()?.noofslots_total ?? 0;
 	}
 
-	let verifyingCount = $derived(slots().filter((s) => s.verifying_files).length);
+	let verifyingCount = $derived(getQueue()?.verifying_jobs ?? 0);
 
 	let deleteTarget = $state<QueueSlot | null>(null);
 	let showDeleteConfirm = $state(false);
@@ -79,6 +79,20 @@
 	</div>
 </div>
 
+{#if !getError() && verifyingCount > 0}
+	<div
+		class="mb-4 flex items-center gap-2.5 rounded-2xl border border-border/60 bg-muted/40 px-4 py-2.5 text-xs font-medium text-foreground"
+		role="status"
+		data-testid="verifying-files-banner"
+	>
+		<Loader2 class="size-4 shrink-0 animate-spin text-primary" aria-hidden="true" />
+		<span>
+			Checking downloaded files on disk for
+			{verifyingCount === 1 ? '1 job' : `${verifyingCount} jobs`}…
+		</span>
+	</div>
+{/if}
+
 {#if getError()}
 	<div
 		class="rounded-2xl border border-destructive/30 bg-destructive/10 p-4 text-xs font-semibold text-destructive"
@@ -99,19 +113,6 @@
 		{/if}
 	</div>
 {:else}
-	{#if verifyingCount > 0}
-		<div
-			class="mb-4 flex items-center gap-2.5 rounded-2xl border border-border/60 bg-muted/40 px-4 py-2.5 text-xs font-medium text-foreground"
-			role="status"
-			data-testid="verifying-files-banner"
-		>
-			<Loader2 class="size-4 shrink-0 animate-spin text-primary" aria-hidden="true" />
-			<span>
-				Checking downloaded files on disk to rebuild state before resuming
-				{verifyingCount === 1 ? '1 job' : `${verifyingCount} jobs`}…
-			</span>
-		</div>
-	{/if}
 	<div class="overflow-x-auto rounded-2xl border border-border/60 bg-card shadow-sm">
 		<table class="w-full text-left">
 			<thead

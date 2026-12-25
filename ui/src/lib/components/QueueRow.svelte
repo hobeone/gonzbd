@@ -146,18 +146,20 @@
 	let unwantedLabel = $derived(slot.labels?.includes('UNWANTED') ?? false);
 	let etaText = $derived(formatETA(slot.eta_seconds ?? 0));
 	let isDownloading = $derived(slot.current_stage === 'download');
-	let isVerifyingFiles = $derived(Boolean(slot.verifying_files));
+	let isVerifyingFiles = $derived(Boolean(slot.verifying_files) && !slot.progress_verified);
 	let inFlightArticles = $derived(slot.in_flight_articles ?? 0);
 	let statusBadgeText = $derived(
 		isVerifyingFiles
-			? 'Checking files'
+			? isPaused
+				? 'Paused · Checking files'
+				: 'Checking files'
 			: isDownloading && inFlightArticles > 0
 				? `${slot.status} · ${inFlightArticles}`
 				: slot.status
 	);
 	let statusBadgeTitle = $derived(
 		isVerifyingFiles
-			? 'Reading back downloaded files from disk to verify progress before resuming'
+			? 'Reading back downloaded files from disk to verify progress'
 			: isDownloading && inFlightArticles > 0
 				? `${inFlightArticles} ${inFlightArticles === 1 ? 'article' : 'articles'} in flight`
 				: undefined
@@ -458,7 +460,7 @@
 	 */
 	const PROGRESS_HINTS: Record<'verified' | 'verifying' | 'unverified', string> = {
 		verified: '',
-		verifying: 'Checking downloaded files on disk to verify progress before resuming.',
+		verifying: 'Checking downloaded files on disk to verify progress.',
 		unverified:
 			'Progress from the download record; it is checked against the files when the job next runs.'
 	};

@@ -43,8 +43,10 @@ type appResidency struct {
 	// finished by path, once the job is attached; peek is the archive peek
 	// run on each such file before it is marked complete (installVerification),
 	// whose failure message finished carries to the Resumed completion;
-	// parked receives the fault of a verification that could not complete. All
-	// five are set by New before anything can hydrate.
+	// parked receives the fault of a verification that could not complete;
+	// onVerifyChange, when non-nil, is called with mu released after a job
+	// enters or leaves verification. All six are set by New before anything
+	// can hydrate.
 	locate         func(jobName, filename string) (jobFile, error)
 	commit         func(ctx context.Context, j *job.Job, v []durability.FileVerdict) error
 	finished       func(j *job.Job, fileIdx int, failMsg string)
@@ -63,8 +65,8 @@ type appResidency struct {
 	// is taken and given back inside one mu span and never enters cancels, so
 	// no holder of mu sees it.
 	//
-	// verifying holds each job ID currently inside Hydrate's verifying branch
-	// (readRecord + verifyAndAttach). Guarded by mu; updated by setVerifying.
+	// verifying holds each job ID currently inside verifyAndAttach with at
+	// least one recorded written row. Guarded by mu; updated by setVerifying.
 	mu        sync.Mutex
 	hydrating keyedlatch.Latch
 	cancels   map[string]context.CancelFunc
@@ -206,11 +208,13 @@ func (r *appResidency) Hydrate(ctx context.Context, id string) error {
 	if r.store == nil {
 		return fmt.Errorf("residency: hydrate %s: a file is unverified and there is no record store to verify it from", id)
 	}
-	r.setVerifying(id, true)
-	defer r.setVerifying(id, false)
 	files, rows, err := r.readRecord(ctx, id)
 	if err != nil {
 		return r.fault(ctx, j, storagefault.Classify("read record", "", err), err)
+	}
+	if len(rows) > 0 {
+		r.setVerifying(id, true)
+		defer r.setVerifying(id, false)
 	}
 	return r.verifyAndAttach(ctx, j, m, files, rows)
 }

@@ -264,20 +264,23 @@ type queueResponse struct {
 
 // queueDetail is the nested object under "queue" in the listing response.
 type queueDetail struct {
-	Status         string      `json:"status"`
-	Paused         bool        `json:"paused"`
-	Speed          string      `json:"speed"`
-	KBPerSec       string      `json:"kbpersec"`
-	MB             string      `json:"mb"`
-	MBLeft         string      `json:"mbleft"`
-	Size           string      `json:"size"`
-	SizeLeft       string      `json:"sizeleft"`
-	Timeleft       string      `json:"timeleft"`
-	NoOfSlots      int         `json:"noofslots"`
-	NoOfSlotsTotal int         `json:"noofslots_total"`
-	Limit          int         `json:"limit"`
-	Start          int         `json:"start"`
-	Slots          []queueSlot `json:"slots"`
+	Status         string `json:"status"`
+	Paused         bool   `json:"paused"`
+	Speed          string `json:"speed"`
+	KBPerSec       string `json:"kbpersec"`
+	MB             string `json:"mb"`
+	MBLeft         string `json:"mbleft"`
+	Size           string `json:"size"`
+	SizeLeft       string `json:"sizeleft"`
+	Timeleft       string `json:"timeleft"`
+	NoOfSlots      int    `json:"noofslots"`
+	NoOfSlotsTotal int    `json:"noofslots_total"`
+	Limit          int    `json:"limit"`
+	Start          int    `json:"start"`
+	// VerifyingJobs is the unfiltered count of jobs currently verifying their
+	// recorded files against disk during hydration.
+	VerifyingJobs int         `json:"verifying_jobs,omitempty"`
+	Slots         []queueSlot `json:"slots"`
 }
 
 // stageFromStatus maps the human-readable Status string to a lowercase
@@ -781,6 +784,7 @@ func (s *Server) queueList(w http.ResponseWriter, r *http.Request) {
 			NoOfSlotsTotal: total,
 			Limit:          limit,
 			Start:          start,
+			VerifyingJobs:  len(verifyingJobs),
 			Slots:          slots,
 		},
 	})

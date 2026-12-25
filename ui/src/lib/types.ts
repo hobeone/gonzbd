@@ -110,6 +110,7 @@ export interface QueueDetail {
 	noofslots_total: number;
 	limit: number;
 	start: number;
+	verifying_jobs?: number;
 	slots: QueueSlot[];
 }
 

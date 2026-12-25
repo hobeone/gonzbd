@@ -84,7 +84,7 @@ type StatusReporter interface {
 	// Snapshotted once per request.
 	VerifyingJobs() map[string]bool
 	// StallReason returns one job's stall state, for the single-job detail
-	// endpoint. Separate from the map above so the drawer does not build a
+	// endpoint. Separate from StallReasons so the drawer does not build a
 	// snapshot of every job in the queue to read one entry out of it.
 	StallReason(jobID string) app.StallInfo
 	// BinaryVersionsInfo returns resolved external-tool version strings

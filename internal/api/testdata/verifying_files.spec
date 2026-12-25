@@ -11,6 +11,16 @@ file internal/api/queue.go
 		_ = verifyingJobs
 --- end
 
+[queueList drops VerifyingJobs queue-level count]
+file internal/api/queue.go
+--- anchor
+			Start:          start,
+			VerifyingJobs:  len(verifyingJobs),
+--- replace
+			Start:          start,
+			VerifyingJobs:  0,
+--- end
+
 [queueJobDetail ignores VerifyingJobs]
 file internal/api/queue.go
 --- anchor

@@ -156,7 +156,11 @@ func TestQueueAPI_VerifyingFiles(t *testing.T) {
 		Status         string `json:"status"`
 		VerifyingFiles bool   `json:"verifying_files"`
 	}
-	decodeSlots := func(t *testing.T, url string) []slotWire {
+	type queueWire struct {
+		VerifyingJobs int        `json:"verifying_jobs"`
+		Slots         []slotWire `json:"slots"`
+	}
+	decodeQueue := func(t *testing.T, url string) queueWire {
 		t.Helper()
 		req := httptest.NewRequest(http.MethodGet, url, nil)
 		rr := httptest.NewRecorder()
@@ -165,24 +169,25 @@ func TestQueueAPI_VerifyingFiles(t *testing.T) {
 			t.Fatalf("GET %s status = %d, want 200 (body: %s)", url, rr.Code, rr.Body.String())
 		}
 		var resp struct {
-			Queue struct {
-				Slots []slotWire `json:"slots"`
-			} `json:"queue"`
+			Queue queueWire `json:"queue"`
 		}
 		if err := json.NewDecoder(rr.Body).Decode(&resp); err != nil {
 			t.Fatalf("decode %s: %v", url, err)
 		}
-		return resp.Queue.Slots
+		return resp.Queue
 	}
 
-	slots := decodeSlots(t, "/api?mode=queue")
-	if len(slots) != 2 {
-		t.Fatalf("len(slots) = %d, want 2", len(slots))
+	listed := decodeQueue(t, "/api?mode=queue")
+	if len(listed.Slots) != 2 {
+		t.Fatalf("len(slots) = %d, want 2", len(listed.Slots))
+	}
+	if listed.VerifyingJobs != 1 {
+		t.Errorf("list verifying_jobs = %d, want 1", listed.VerifyingJobs)
 	}
 	if calls != 1 {
 		t.Errorf("VerifyingJobs call count on list = %d, want 1", calls)
 	}
-	byID := map[string]slotWire{slots[0].NzoID: slots[0], slots[1].NzoID: slots[1]}
+	byID := map[string]slotWire{listed.Slots[0].NzoID: listed.Slots[0], listed.Slots[1].NzoID: listed.Slots[1]}
 	if !byID[j1.ID].VerifyingFiles {
 		t.Errorf("list slot %s: VerifyingFiles = false, want true", j1.ID)
 	}
@@ -193,11 +198,32 @@ func TestQueueAPI_VerifyingFiles(t *testing.T) {
 		t.Errorf("list slot %s: VerifyingFiles = true, want false", j2.ID)
 	}
 
-	detail1 := decodeSlots(t, "/api?mode=queue&nzo_id="+j1.ID+"&files=1")
+	// Queue-level verifying_jobs stays unfiltered when the verifying job is
+	// excluded by pagination or search.
+	paged := decodeQueue(t, "/api?mode=queue&start=1&limit=1")
+	if len(paged.Slots) != 1 || paged.Slots[0].NzoID != j2.ID {
+		t.Fatalf("paged slots = %+v, want only %s", paged.Slots, j2.ID)
+	}
+	if paged.VerifyingJobs != 1 {
+		t.Errorf("paged verifying_jobs = %d, want 1", paged.VerifyingJobs)
+	}
+	filtered := decodeQueue(t, "/api?mode=queue&search=idle")
+	if len(filtered.Slots) != 1 || filtered.Slots[0].NzoID != j2.ID {
+		t.Fatalf("search=idle slots = %+v, want only %s", filtered.Slots, j2.ID)
+	}
+	if filtered.VerifyingJobs != 1 {
+		t.Errorf("search=idle verifying_jobs = %d, want 1", filtered.VerifyingJobs)
+	}
+	emptySearch := decodeQueue(t, "/api?mode=queue&search=nomatch")
+	if len(emptySearch.Slots) != 0 || emptySearch.VerifyingJobs != 1 {
+		t.Errorf("search=nomatch = %+v, want 0 slots and verifying_jobs=1", emptySearch)
+	}
+
+	detail1 := decodeQueue(t, "/api?mode=queue&nzo_id="+j1.ID+"&files=1").Slots
 	if len(detail1) != 1 || !detail1[0].VerifyingFiles {
 		t.Errorf("detail slot %s = %+v, want VerifyingFiles=true", j1.ID, detail1)
 	}
-	detail2 := decodeSlots(t, "/api?mode=queue&nzo_id="+j2.ID+"&files=1")
+	detail2 := decodeQueue(t, "/api?mode=queue&nzo_id="+j2.ID+"&files=1").Slots
 	if len(detail2) != 1 || detail2[0].VerifyingFiles {
 		t.Errorf("detail slot %s = %+v, want VerifyingFiles=false", j2.ID, detail2)
 	}

@@ -4,19 +4,41 @@ run ^(TestAppResidency_VerifyingJobsTracksHydrationAndEmitsChanges|TestApplicati
 [Hydrate skips setting verifying on enter]
 file internal/app/residency.go
 --- anchor
-	r.setVerifying(id, true)
-	defer r.setVerifying(id, false)
+	if len(rows) > 0 {
+		r.setVerifying(id, true)
+		defer r.setVerifying(id, false)
+	}
 --- replace
-	defer r.setVerifying(id, false)
+	if len(rows) > 0 {
+		defer r.setVerifying(id, false)
+	}
 --- end
 
 [Hydrate skips clearing verifying on exit]
 file internal/app/residency.go
 --- anchor
-	r.setVerifying(id, true)
-	defer r.setVerifying(id, false)
+	if len(rows) > 0 {
+		r.setVerifying(id, true)
+		defer r.setVerifying(id, false)
+	}
 --- replace
-	r.setVerifying(id, true)
+	if len(rows) > 0 {
+		r.setVerifying(id, true)
+	}
+--- end
+
+[Hydrate sets verifying even when no rows were recorded]
+file internal/app/residency.go
+--- anchor
+	if len(rows) > 0 {
+		r.setVerifying(id, true)
+		defer r.setVerifying(id, false)
+	}
+--- replace
+	if true {
+		r.setVerifying(id, true)
+		defer r.setVerifying(id, false)
+	}
 --- end
 
 [VerifyingJobs returns internal map without cloning]
