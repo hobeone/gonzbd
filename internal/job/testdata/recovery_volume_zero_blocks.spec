@@ -12,7 +12,7 @@ file internal/job/par2name.go
 [the minus form excludes zero too]
 file internal/job/par2name.go
 --- anchor
-(?:-\d+|
+\.vol(?:\d*-\d+|\d+\+(0*
 --- replace
-(?:-0*[1-9]\d*|
+\.vol(?:\d*-0*[1-9]\d*|\d+\+(0*
 --- end

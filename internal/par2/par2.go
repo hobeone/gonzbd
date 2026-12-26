@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"os/exec"
@@ -220,8 +221,33 @@ func capsArgs(caps *Caps, dir string) []string {
 	return args
 }
 
-// volPattern matches the volume suffix of a par2 filename, e.g. ".vol000+01" or ".vol03-07".
-var volPattern = regexp.MustCompile(`(?i)\.vol\d+[-+]\d+$`)
+// volPattern matches the volume suffix of a par2 filename, e.g. ".vol000+01", ".vol03-07", or ".vol-01".
+var volPattern = regexp.MustCompile(`(?i)\.vol(?:\d*-\d+|\d+\+\d+)$`)
+
+// findVolDashIndexStems returns the lowercased "X.vol-NN" stems for which a
+// matching "X.vol-NN.vol...par2" recovery volume exists in entries. Such a
+// file named "X.vol-NN.par2" is an index file for its own set rather than a
+// single-number recovery volume of set "X".
+func findVolDashIndexStems(entries []string) map[string]struct{} {
+	var stems map[string]struct{}
+	for _, path := range entries {
+		base := filepath.Base(path)
+		if !isVolume(base) {
+			continue
+		}
+		sn := setName(base)
+		if strings.HasSuffix(strings.ToLower(sn), ".vol-") {
+			continue
+		}
+		if loc := volPattern.FindStringIndex(sn); len(loc) == 2 && strings.Contains(strings.ToLower(sn[loc[0]:loc[1]]), ".vol-") {
+			if stems == nil {
+				stems = make(map[string]struct{})
+			}
+			stems[strings.ToLower(sn)] = struct{}{}
+		}
+	}
+	return stems
+}
 
 // needMoreBlocksRE extracts the block count from par2's "You need N more
 // recovery blocks" message. Spec §7.3.
@@ -244,7 +270,7 @@ func setName(base string) string {
 	return trimmed
 }
 
-// isVolume returns true if the filename contains a .volNN+MM component.
+// isVolume returns true if the filename contains a recovery volume suffix (e.g. .volNN+MM, .volNN-MM, or .vol-MM).
 func isVolume(name string) bool {
 	return volPattern.MatchString(name[:len(name)-len(filepath.Ext(name))])
 }
@@ -256,6 +282,28 @@ func isVolume(name string) bool {
 func IsPar2Name(name string) bool {
 	return strings.EqualFold(filepath.Ext(name), ".par2")
 }
+
+// readPar2SetID reads the 16-byte recovery set ID from the first PAR2 packet
+// header in path. Returns ok=false if the file cannot be read or does not start
+// with a PAR2 packet magic.
+func readPar2SetID(path string) (id [16]byte, ok bool) {
+	f, err := os.Open(path) //nolint:gosec // path is a directory entry returned by os.ReadDir
+	if err != nil {
+		return id, false
+	}
+	defer f.Close() //nolint:errcheck // read-only header probe
+	var hdr [48]byte
+	if _, err := io.ReadFull(f, hdr[:]); err != nil {
+		return id, false
+	}
+	if string(hdr[0:8]) != "PAR2\x00PKT" {
+		return id, false
+	}
+	copy(id[:], hdr[32:48])
+	return id, true
+}
+
+var singleNumberVolSuffixRE = regexp.MustCompile(`(?i)\.vol-\d+$`)
 
 // FindPar2Files scans dir for .par2 files and groups them into Sets.
 // Files that are not .par2 files are ignored.  Returns an empty slice (not an
@@ -275,11 +323,50 @@ func FindPar2Files(dir string, opts ...ParseOptions) ([]Set, error) {
 		}
 	}
 
+	volDashIndexStems := findVolDashIndexStems(entries)
+	// Also record each candidate file's PAR2 SetID so a ".vol-NN.par2" index
+	// whose ".vol...par2" volumes are still deferred (not on disk yet) stays in
+	// its own Set instead of merging with another ".vol-NN.par2" index or a
+	// different SetID's base set.
+	setIDsByGroup := make(map[string]map[[16]byte]int)
+	entrySetID := make(map[string][16]byte, len(entries))
+	entryHasSetID := make(map[string]bool, len(entries))
+	for _, path := range entries {
+		base := filepath.Base(path)
+		if id, ok := readPar2SetID(path); ok {
+			entrySetID[path] = id
+			entryHasSetID[path] = true
+			grp := setName(base)
+			if setIDsByGroup[grp] == nil {
+				setIDsByGroup[grp] = make(map[[16]byte]int)
+			}
+			setIDsByGroup[grp][id]++
+		}
+	}
+
 	byName := make(map[string]*Set)
 
 	for _, path := range entries {
 		base := filepath.Base(path)
+		ext := filepath.Ext(base)
+		stem := base[:len(base)-len(ext)]
+		stemLower := strings.ToLower(stem)
+		_, isVolDashIndex := volDashIndexStems[stemLower]
+
 		name := setName(base)
+		if !isVolDashIndex && singleNumberVolSuffixRE.MatchString(stem) {
+			// When any file in the candidate group has a readable PAR2 SetID,
+			// only let a .vol-NN.par2 file join that group if its own SetID
+			// was read and matches at least one other file in the group.
+			if len(setIDsByGroup[name]) > 0 {
+				if !entryHasSetID[path] || setIDsByGroup[name][entrySetID[path]] < 2 {
+					isVolDashIndex = true
+				}
+			}
+		}
+		if isVolDashIndex {
+			name = stem
+		}
 
 		s, ok := byName[name]
 		if !ok {
@@ -287,7 +374,7 @@ func FindPar2Files(dir string, opts ...ParseOptions) ([]Set, error) {
 			byName[name] = s
 		}
 
-		if isVolume(base) {
+		if !isVolDashIndex && isVolume(base) {
 			s.ExtraFiles = append(s.ExtraFiles, path)
 		} else {
 			s.MainFile = path

@@ -240,6 +240,23 @@ func TestSetName_LargeVolume(t *testing.T) {
 	}
 }
 
+func TestSetName_SingleNumberVolume(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		in   string
+		want string
+	}{
+		{"movie.vol-01.par2", "movie"},
+		{"movie.vol-00.par2", "movie"},
+		{"movie.VOL-12.PAR2", "movie"},
+		{"movie.vol+01.par2", "movie.vol+01"},
+	} {
+		if got := setName(tc.in); got != tc.want {
+			t.Errorf("setName(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+}
+
 func TestSetName_NotPar2(t *testing.T) {
 	t.Parallel()
 	got := setName("movie.rar")
@@ -269,6 +286,23 @@ func TestIsVolume_False(t *testing.T) {
 	t.Parallel()
 	if isVolume("movie.par2") {
 		t.Error("expected false for main par2 file")
+	}
+}
+
+func TestIsVolume_SingleNumberVolume(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		in   string
+		want bool
+	}{
+		{"movie.vol-01.par2", true},
+		{"movie.vol-00.par2", true},
+		{"movie.VOL-12.PAR2", true},
+		{"movie.vol+01.par2", false},
+	} {
+		if got := isVolume(tc.in); got != tc.want {
+			t.Errorf("isVolume(%q) = %v, want %v", tc.in, got, tc.want)
+		}
 	}
 }
 
@@ -421,6 +455,35 @@ func TestFindPar2Files_CaseInsensitive(t *testing.T) {
 	}
 }
 
+func TestFindPar2Files_VolDashIndexSetsStaySeparate(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	for _, name := range []string{
+		"Manga.Vol-01.par2",
+		"Manga.Vol-01.vol00+01.par2",
+		"Manga.Vol-02.par2",
+		"Manga.Vol-02.vol00+01.par2",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("p"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	sets, err := FindPar2Files(dir)
+	if err != nil {
+		t.Fatalf("FindPar2Files: %v", err)
+	}
+	if len(sets) != 2 {
+		t.Fatalf("expected 2 sets, got %d: %+v", len(sets), sets)
+	}
+	if sets[0].Name != "Manga.Vol-01" || filepath.Base(sets[0].MainFile) != "Manga.Vol-01.par2" || len(sets[0].ExtraFiles) != 1 {
+		t.Errorf("unexpected set[0]: %+v", sets[0])
+	}
+	if sets[1].Name != "Manga.Vol-02" || filepath.Base(sets[1].MainFile) != "Manga.Vol-02.par2" || len(sets[1].ExtraFiles) != 1 {
+		t.Errorf("unexpected set[1]: %+v", sets[1])
+	}
+}
+
 // L15 follow-up: Ensure all-uppercase .PAR2 extension is recognized by setName.
 func TestSetName_UppercasePAR2(t *testing.T) {
 	t.Parallel()
@@ -495,6 +558,49 @@ type mockHandler struct {
 
 func (m *mockHandler) Enabled(ctx context.Context, level slog.Level) bool {
 	return m.enabled
+}
+
+func TestFindPar2Files_VolDashIndexOnlyDifferentSetIDs(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+
+	writeIndex := func(name string, setID [16]byte) {
+		pkt := buildPacket(setID, typeMain, buildMainBody(testSliceSize))
+		if err := os.WriteFile(filepath.Join(dir, name), pkt, 0o600); err != nil {
+			t.Fatalf("write %s: %v", name, err)
+		}
+	}
+	// Only index files on disk (on_demand_par2 holds back .vol...par2).
+	writeIndex("Manga.Vol-01.par2", [16]byte{1, 1, 1, 1})
+	writeIndex("Manga.Vol-02.par2", [16]byte{2, 2, 2, 2})
+
+	sets, err := FindPar2Files(dir)
+	if err != nil {
+		t.Fatalf("FindPar2Files: %v", err)
+	}
+	if len(sets) != 2 {
+		t.Fatalf("expected 2 separate sets for distinct SetIDs, got %d: %+v", len(sets), sets)
+	}
+	if sets[0].Name != "Manga.Vol-01" || filepath.Base(sets[0].MainFile) != "Manga.Vol-01.par2" {
+		t.Errorf("unexpected set[0]: %+v", sets[0])
+	}
+	if sets[1].Name != "Manga.Vol-02" || filepath.Base(sets[1].MainFile) != "Manga.Vol-02.par2" {
+		t.Errorf("unexpected set[1]: %+v", sets[1])
+	}
+
+	// Damaged header on Manga.Vol-02.par2 (no readable SetID in first 48 bytes)
+	// must still stay separate from Manga.Vol-01.par2.
+	damaged := append(make([]byte, 64), buildPacket([16]byte{2, 2, 2, 2}, typeMain, buildMainBody(testSliceSize))...)
+	if err := os.WriteFile(filepath.Join(dir, "Manga.Vol-02.par2"), damaged, 0o600); err != nil {
+		t.Fatalf("write damaged index: %v", err)
+	}
+	sets, err = FindPar2Files(dir)
+	if err != nil {
+		t.Fatalf("FindPar2Files (damaged): %v", err)
+	}
+	if len(sets) != 2 {
+		t.Fatalf("expected 2 separate sets when second index header is damaged, got %d: %+v", len(sets), sets)
+	}
 }
 
 func (m *mockHandler) Handle(ctx context.Context, r slog.Record) error {

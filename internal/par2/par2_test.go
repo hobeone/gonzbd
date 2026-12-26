@@ -29,11 +29,12 @@ func TestFindPar2Files(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
-		name      string
-		layout    []string          // files to create relative to tmpdir
-		wantSets  int               // expected number of sets
-		wantNames []string          // sorted expected set names
-		wantMain  map[string]string // set name → expected MainFile basename; "" means empty
+		name       string
+		layout     []string          // files to create relative to tmpdir
+		wantSets   int               // expected number of sets
+		wantNames  []string          // sorted expected set names
+		wantMain   map[string]string // set name → expected MainFile basename; "" means empty
+		wantExtras map[string]int    // set name → expected ExtraFiles count
 	}{
 		{
 			name: "single set with main and extras",
@@ -42,9 +43,22 @@ func TestFindPar2Files(t *testing.T) {
 				"movie.vol000+01.par2",
 				"movie.vol001+02.par2",
 			},
-			wantSets:  1,
-			wantNames: []string{"movie"},
-			wantMain:  map[string]string{"movie": "movie.par2"},
+			wantSets:   1,
+			wantNames:  []string{"movie"},
+			wantMain:   map[string]string{"movie": "movie.par2"},
+			wantExtras: map[string]int{"movie": 2},
+		},
+		{
+			name: "single-number recovery volumes",
+			layout: []string{
+				"movie.par2",
+				"movie.vol-01.par2",
+				"movie.vol-02.par2",
+			},
+			wantSets:   1,
+			wantNames:  []string{"movie"},
+			wantMain:   map[string]string{"movie": "movie.par2"},
+			wantExtras: map[string]int{"movie": 2},
 		},
 		{
 			name: "two independent sets",
@@ -120,6 +134,9 @@ func TestFindPar2Files(t *testing.T) {
 			}
 
 			for _, s := range sets {
+				if wantExtra, ok := tc.wantExtras[s.Name]; ok && len(s.ExtraFiles) != wantExtra {
+					t.Errorf("set %q ExtraFiles = %d, want %d", s.Name, len(s.ExtraFiles), wantExtra)
+				}
 				wantMain, ok := tc.wantMain[s.Name]
 				if !ok {
 					continue
