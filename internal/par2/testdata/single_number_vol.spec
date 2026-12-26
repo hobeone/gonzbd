@@ -20,7 +20,7 @@ file internal/par2/par2.go
 [SetID check for deferred vol-dash indexes disabled]
 file internal/par2/par2.go
 --- anchor
-			if len(setIDsByGroup[name]) > 1 {
+				if !entryHasSetID[path] || setIDsByGroup[name][entrySetID[path]] < 2 {
 --- replace
-			if false {
+				if false {
 --- end

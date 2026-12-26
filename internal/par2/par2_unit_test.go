@@ -587,6 +587,20 @@ func TestFindPar2Files_VolDashIndexOnlyDifferentSetIDs(t *testing.T) {
 	if sets[1].Name != "Manga.Vol-02" || filepath.Base(sets[1].MainFile) != "Manga.Vol-02.par2" {
 		t.Errorf("unexpected set[1]: %+v", sets[1])
 	}
+
+	// Damaged header on Manga.Vol-02.par2 (no readable SetID in first 48 bytes)
+	// must still stay separate from Manga.Vol-01.par2.
+	damaged := append(make([]byte, 64), buildPacket([16]byte{2, 2, 2, 2}, typeMain, buildMainBody(testSliceSize))...)
+	if err := os.WriteFile(filepath.Join(dir, "Manga.Vol-02.par2"), damaged, 0o600); err != nil {
+		t.Fatalf("write damaged index: %v", err)
+	}
+	sets, err = FindPar2Files(dir)
+	if err != nil {
+		t.Fatalf("FindPar2Files (damaged): %v", err)
+	}
+	if len(sets) != 2 {
+		t.Fatalf("expected 2 separate sets when second index header is damaged, got %d: %+v", len(sets), sets)
+	}
 }
 
 func (m *mockHandler) Handle(ctx context.Context, r slog.Record) error {

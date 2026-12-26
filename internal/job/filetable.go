@@ -16,9 +16,12 @@ package job
 // IsRecoveryVolume is the filename predicate for recovery capacity: a subject
 // matching the ".volNNN+MM.par2", ".volNNN-MM.par2", or ".vol-MM.par2"
 // convention, not the broader name-based isPar2File, which matches any
-// ".par2" subject. newFileTable additionally calls reclassifyVolDashIndexes so
-// an index named "X.vol-NN.par2" is kept out of recovery capacity when a
-// matching "X.vol-NN.vol...par2" recovery volume exists in the same job.
+// ".par2" subject and so also picks up the file conventionally used as an
+// index. An index holds per-file checksums, and counting those as repair
+// capacity overstated it everywhere these figures are read. newFileTable
+// additionally calls reclassifyVolDashIndexes so an index named
+// "X.vol-NN.par2" is kept out of recovery capacity when a matching
+// "X.vol-NN.vol...par2" recovery volume exists in the same job.
 //
 // "Conventionally" is doing real work in that sentence, and the figure is
 // weaker than it looks. The PAR2 specification says a file carrying recovery

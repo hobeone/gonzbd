@@ -354,13 +354,14 @@ func FindPar2Files(dir string, opts ...ParseOptions) ([]Set, error) {
 		_, isVolDashIndex := volDashIndexStems[stemLower]
 
 		name := setName(base)
-		if !isVolDashIndex && singleNumberVolSuffixRE.MatchString(stem) && entryHasSetID[path] {
-			// If this candidate group contains more than one distinct SetID,
-			// treat this .vol-NN.par2 as its own set index rather than merging
-			// unrelated sets (e.g. Manga.Vol-01.par2 and Manga.Vol-02.par2
-			// when their .vol...par2 recovery volumes are deferred on demand).
-			if len(setIDsByGroup[name]) > 1 {
-				isVolDashIndex = true
+		if !isVolDashIndex && singleNumberVolSuffixRE.MatchString(stem) {
+			// When any file in the candidate group has a readable PAR2 SetID,
+			// only let a .vol-NN.par2 file join that group if its own SetID
+			// was read and matches at least one other file in the group.
+			if len(setIDsByGroup[name]) > 0 {
+				if !entryHasSetID[path] || setIDsByGroup[name][entrySetID[path]] < 2 {
+					isVolDashIndex = true
+				}
 			}
 		}
 		if isVolDashIndex {
