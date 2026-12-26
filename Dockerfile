@@ -106,10 +106,7 @@ RUN mkdir /tmp/par2 \
  && rm -rf /tmp/par2
 
 # ---- Runtime ----
-# DL3007: tracks linuxserver's rolling Alpine unrar build on purpose (matches
-# existing image policy; version/digest pinning is handled separately).
-# hadolint ignore=DL3007
-FROM ghcr.io/linuxserver/unrar:latest AS unrar
+FROM ghcr.io/linuxserver/unrar:7.3.2-ls19@sha256:9f1d78bb7c2439ae5938f73c294b17dbc2b9f61b8260eae91bd0a004c1de2198 AS unrar
 
 FROM alpine:${ALPINE_VERSION}
 
