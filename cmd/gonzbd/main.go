@@ -289,11 +289,7 @@ func serveMode(configPath, listenOverride, logLevelsOverride, pidPath string, ve
 		}
 		return trusted
 	}
-	schemeFn := func(r *http.Request) string {
-		gen := cfg.GetGeneral()
-		return config.RequestScheme(r, gen.TrustedRanges(), gen.VerifyXFFHeader, gen.TrustedForwardHeader)
-	}
-	webHandler, err := web.Handler(apiSrv.SessionKey, trustedFn, schemeFn)
+	webHandler, err := newWebHandler(cfg, apiSrv.SessionKey, trustedFn)
 	if err != nil {
 		return fmt.Errorf("web handler: %w", err)
 	}
@@ -617,6 +613,14 @@ func newServers(cfg *config.Config, httpHandler, httpsHandler http.Handler, log 
 // handler and /debug/ have no logging of their own, so each is wrapped
 // individually in requestLoggingMiddleware — wrapping the whole mux after
 // composition would double-log every /api request.
+func newWebHandler(cfg *config.Config, sessionKey func() string, trustedFn func(*http.Request) bool) (http.Handler, error) {
+	schemeFn := func(r *http.Request) string {
+		gen := cfg.GetGeneral()
+		return config.RequestScheme(r, gen.TrustedRanges(), gen.VerifyXFFHeader, gen.TrustedForwardHeader)
+	}
+	return web.Handler(sessionKey, trustedFn, schemeFn)
+}
+
 func composeRouter(apiSrv *api.Server, webHandler http.Handler, isHTTPS bool, scriptHashes []string, trustedFn func(*http.Request) bool, log *slog.Logger) http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("/api", apiSrv.Handler())
