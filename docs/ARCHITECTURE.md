@@ -138,7 +138,7 @@ Post-processing runs a chain of `Stage` implementations in order for each comple
 |-------|-------|---------|-------------|
 | 1 | `quickcheck` | `postproc` | CRC-verify assembled files against PAR2 metadata; relocate flat files into expected subdirectories |
 | 2 | `repair` | `par2` | PAR2 verification and repair (skipped when quickcheck passes; skips par2 sets quickcheck deferred until after unpack) |
-| 3 | `rar_volume_recovery` | `postproc` | When no archive is found by name, rename an obfuscated RAR5 volume set to part-numbered names from the volume sequence in each file's RAR5 header (no PAR2 involved) |
+| 3 | `rar_volume_recovery` | `postproc` | When any top-level RAR set lacks its first volume (or none is found by name), rename an obfuscated RAR5 volume set to part-numbered names from the volume sequence in each file's RAR5 header (no PAR2 involved) |
 | 4 | `unpack` | `unpack` | RAR, 7z extraction and split file joining |
 | 5 | `extracted_repair` | `par2` | PAR2 verification and repair of the deferred sets, against the files unpack extracted |
 | 6 | `sample_cleanup` | `postproc` | Delete sample video files (when enabled) |

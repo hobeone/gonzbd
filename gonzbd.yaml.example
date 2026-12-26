@@ -314,12 +314,13 @@ postproc:
   # Matches SABnzbd's cfg.process_unpacked_par2(). Default true.
   process_unpacked_par2: true
 
-  # Attempt to recover a fully obfuscated RAR5 volume set (no filename
-  # numbering clue at all, and no PAR2 protection covering the volumes)
+  # Attempt to recover an obfuscated RAR5 volume set (no filename
+  # numbering, .001/.002, or uniquely-stemmed .partNN.rar/.rNN volumes,
+  # with no PAR2 protection covering them)
   # by reading volume sequencing directly from each file's RAR5 header,
-  # then renaming to canonical part-numbered names. A no-op whenever
-  # normal filename-based RAR detection already finds something, so
-  # safe to leave enabled. Default true.
+  # then renaming to canonical part-numbered names. A no-op when every
+  # top-level RAR set already includes its first volume (.rar or
+  # .part0*1.rar). Default true.
   enable_rar_volume_recovery: true
 
   # Path to the par2 binary. Can be a bare name (resolved via PATH)

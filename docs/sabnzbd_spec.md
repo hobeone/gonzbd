@@ -716,7 +716,7 @@ Key design: Configuration parameters are typed Go structs with validators. Confi
 | `enable_par_cleanup` | bool | true | Delete par2 after repair |
 | `enable_rar_cleanup` | bool | true | Delete archive files after extraction |
 | `process_unpacked_par2` | bool | true | Use unpacked par2 for filename recovery |
-| `enable_rar_volume_recovery` | bool | true | Recover a fully obfuscated RAR5 volume set (no filename numbering, no PAR2) via each file's RAR5 header; no-op when normal detection already finds an archive |
+| `enable_rar_volume_recovery` | bool | true | Recover an obfuscated RAR5 volume set (no filename numbering, `.001`/`.002`, or uniquely-stemmed `.partNN.rar`/`.rNN` volumes) via each file's RAR5 header; skips only when every top-level detected RAR set already has its first volume (`.rar` or `.part0*1.rar`) (#1096) |
 | `par2_command` | string | `par2` | par2 binary path |
 | `unrar_command` | string | (auto-detected) | UnRAR binary path |
 | `sevenz_command` | string | (auto-detected) | 7-Zip binary path |
