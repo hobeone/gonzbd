@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+
+	"github.com/hobeone/gonzbd/internal/config"
 )
 
 // alwaysTrusted is a trust predicate that treats every request as trusted,
@@ -24,7 +26,7 @@ func testSPAFS() fstest.MapFS {
 }
 
 func TestNewSPAHandler_RootServesIndexHTML(t *testing.T) {
-	handler := NewSPAHandler(testSPAFS(), func() string { return "test-key" }, alwaysTrusted)
+	handler := NewSPAHandler(testSPAFS(), func() string { return "test-key" }, alwaysTrusted, nil)
 	rr := httptest.NewRecorder()
 	handler.ServeHTTP(rr, httptest.NewRequest("GET", "/", nil))
 
@@ -37,7 +39,7 @@ func TestNewSPAHandler_RootServesIndexHTML(t *testing.T) {
 }
 
 func TestNewSPAHandler_StaticFileServedDirectly(t *testing.T) {
-	handler := NewSPAHandler(testSPAFS(), func() string { return "test-key" }, alwaysTrusted)
+	handler := NewSPAHandler(testSPAFS(), func() string { return "test-key" }, alwaysTrusted, nil)
 
 	tests := []struct {
 		path       string
@@ -63,7 +65,7 @@ func TestNewSPAHandler_StaticFileServedDirectly(t *testing.T) {
 }
 
 func TestNewSPAHandler_UnknownPathFallsBackToIndex(t *testing.T) {
-	handler := NewSPAHandler(testSPAFS(), func() string { return "test-key" }, alwaysTrusted)
+	handler := NewSPAHandler(testSPAFS(), func() string { return "test-key" }, alwaysTrusted, nil)
 	rr := httptest.NewRecorder()
 	handler.ServeHTTP(rr, httptest.NewRequest("GET", "/some/deep/route", nil))
 
@@ -76,7 +78,7 @@ func TestNewSPAHandler_UnknownPathFallsBackToIndex(t *testing.T) {
 }
 
 func TestNewSPAHandler_MissingFileWithExtensionReturns404(t *testing.T) {
-	handler := NewSPAHandler(testSPAFS(), func() string { return "test-key" }, alwaysTrusted)
+	handler := NewSPAHandler(testSPAFS(), func() string { return "test-key" }, alwaysTrusted, nil)
 	rr := httptest.NewRecorder()
 	handler.ServeHTTP(rr, httptest.NewRequest("GET", "/_app/does-not-exist.js", nil))
 
@@ -86,7 +88,7 @@ func TestNewSPAHandler_MissingFileWithExtensionReturns404(t *testing.T) {
 }
 
 func TestSPACookieOnRoot(t *testing.T) {
-	handler := NewSPAHandler(testSPAFS(), func() string { return "test-key" }, alwaysTrusted)
+	handler := NewSPAHandler(testSPAFS(), func() string { return "test-key" }, alwaysTrusted, nil)
 	rr := httptest.NewRecorder()
 	handler.ServeHTTP(rr, httptest.NewRequest("GET", "/", nil))
 
@@ -107,7 +109,7 @@ func TestSPACookieOnRoot(t *testing.T) {
 }
 
 func TestSPACookieOnDeepLink(t *testing.T) {
-	handler := NewSPAHandler(testSPAFS(), func() string { return "test-key" }, alwaysTrusted)
+	handler := NewSPAHandler(testSPAFS(), func() string { return "test-key" }, alwaysTrusted, nil)
 	rr := httptest.NewRecorder()
 	handler.ServeHTTP(rr, httptest.NewRequest("GET", "/config/general", nil))
 
@@ -128,7 +130,7 @@ func TestSPACookieOnDeepLink(t *testing.T) {
 }
 
 func TestStaticAssetNoCookie(t *testing.T) {
-	handler := NewSPAHandler(testSPAFS(), func() string { return "test-key" }, alwaysTrusted)
+	handler := NewSPAHandler(testSPAFS(), func() string { return "test-key" }, alwaysTrusted, nil)
 	rr := httptest.NewRecorder()
 	handler.ServeHTTP(rr, httptest.NewRequest("GET", "/_app/test.js", nil))
 
@@ -141,7 +143,7 @@ func TestStaticAssetNoCookie(t *testing.T) {
 }
 
 func TestSPACookieSecureFlag(t *testing.T) {
-	handler := NewSPAHandler(testSPAFS(), func() string { return "test-key" }, alwaysTrusted)
+	handler := NewSPAHandler(testSPAFS(), func() string { return "test-key" }, alwaysTrusted, nil)
 
 	t.Run("with TLS (HTTPS)", func(t *testing.T) {
 		req := httptest.NewRequest("GET", "/", nil)
@@ -189,24 +191,106 @@ func TestSPACookieSecureFlag(t *testing.T) {
 }
 
 func TestSPACookieSecureFlag_XForwardedProto(t *testing.T) {
+	type line struct{ name, value string }
+	forwardedSchemeFn := func(r *http.Request) string {
+		return config.RequestScheme(r, nil, true, config.ForwardHeaderForwarded)
+	}
 	tests := []struct {
-		proto string
-		want  bool
+		name       string
+		remoteAddr string
+		lines      []line
+		schemeFn   func(*http.Request) string
+		want       bool
 	}{
-		{"https", true},
-		{"HTTPS", true},
-		{"Https", true},
-		{"http", false},
-		{"HTTP", false},
-		{"", false},
+		{
+			name:       "trusted X-Forwarded-Proto https",
+			remoteAddr: "127.0.0.1:12345",
+			lines:      []line{{"X-Forwarded-Proto", "https"}},
+			want:       true,
+		},
+		{
+			name:       "trusted X-Forwarded-Proto HTTPS",
+			remoteAddr: "127.0.0.1:12345",
+			lines:      []line{{"X-Forwarded-Proto", "HTTPS"}},
+			want:       true,
+		},
+		{
+			name:       "trusted X-Forwarded-Proto Https",
+			remoteAddr: "127.0.0.1:12345",
+			lines:      []line{{"X-Forwarded-Proto", "Https"}},
+			want:       true,
+		},
+		{
+			name:       "trusted X-Forwarded-Proto http",
+			remoteAddr: "127.0.0.1:12345",
+			lines:      []line{{"X-Forwarded-Proto", "http"}},
+			want:       false,
+		},
+		{
+			name:       "trusted X-Forwarded-Proto empty",
+			remoteAddr: "127.0.0.1:12345",
+			want:       false,
+		},
+		{
+			name:       "trusted X-Forwarded-Scheme https",
+			remoteAddr: "127.0.0.1:12345",
+			lines:      []line{{"X-Forwarded-Scheme", "https"}},
+			want:       true,
+		},
+		{
+			name:       "trusted repeated X-Forwarded-Proto lines",
+			remoteAddr: "127.0.0.1:12345",
+			lines:      []line{{"X-Forwarded-Proto", "http"}, {"X-Forwarded-Proto", "https"}},
+			want:       true,
+		},
+		{
+			name:       "loopback Forwarded fails closed when default schemeFn has verifyXFF=false",
+			remoteAddr: "127.0.0.1:12345",
+			lines:      []line{{"Forwarded", "for=127.0.0.1;proto=https"}},
+			want:       false,
+		},
+		{
+			name:       "trusted Forwarded proto=https",
+			remoteAddr: "127.0.0.1:12345",
+			lines:      []line{{"Forwarded", "for=127.0.0.1;proto=https"}},
+			schemeFn:   forwardedSchemeFn,
+			want:       true,
+		},
+		{
+			name:       "trusted repeated Forwarded lines",
+			remoteAddr: "127.0.0.1:12345",
+			lines:      []line{{"Forwarded", "for=127.0.0.1"}, {"Forwarded", "for=127.0.0.1;proto=https"}},
+			schemeFn:   forwardedSchemeFn,
+			want:       true,
+		},
+		{
+			name:       "untrusted peer ignores X-Forwarded-Proto",
+			remoteAddr: "8.8.8.8:12345",
+			lines:      []line{{"X-Forwarded-Proto", "https"}},
+			want:       false,
+		},
+		{
+			name:       "untrusted peer ignores Forwarded even with verifyXFF=true",
+			remoteAddr: "8.8.8.8:12345",
+			lines:      []line{{"Forwarded", "for=127.0.0.1;proto=https"}},
+			schemeFn:   forwardedSchemeFn,
+			want:       false,
+		},
+		{
+			name:       "custom schemeFn overrides default",
+			remoteAddr: "8.8.8.8:12345",
+			schemeFn:   func(*http.Request) string { return "https" },
+			want:       true,
+		},
 	}
 
 	for _, tt := range tests {
-		t.Run(tt.proto, func(t *testing.T) {
-			handler := NewSPAHandler(testSPAFS(), func() string { return "test-key" }, alwaysTrusted)
+		t.Run(tt.name, func(t *testing.T) {
+			handler := NewSPAHandler(testSPAFS(), func() string { return "test-key" }, alwaysTrusted, tt.schemeFn)
 			req := httptest.NewRequest("GET", "/", nil)
-			if tt.proto != "" {
-				req.Header.Set("X-Forwarded-Proto", tt.proto)
+			req.RemoteAddr = tt.remoteAddr
+			for _, l := range tt.lines {
+				req.Header.Add(l.name, l.value)
 			}
 			rr := httptest.NewRecorder()
 			handler.ServeHTTP(rr, req)
@@ -223,7 +307,7 @@ func TestSPACookieSecureFlag_XForwardedProto(t *testing.T) {
 				t.Fatalf("did not set gonzbd_apikey cookie")
 			}
 			if found.Secure != tt.want {
-				t.Errorf("Secure = %v, want %v for X-Forwarded-Proto = %q", found.Secure, tt.want, tt.proto)
+				t.Errorf("Secure = %v, want %v", found.Secure, tt.want)
 			}
 		})
 	}
@@ -245,7 +329,7 @@ func TestSPACookie_TrustGate(t *testing.T) {
 
 	t.Run("untrusted client gets SPA but no cookie", func(t *testing.T) {
 		untrusted := func(*http.Request) bool { return false }
-		handler := NewSPAHandler(testSPAFS(), func() string { return "test-key" }, untrusted)
+		handler := NewSPAHandler(testSPAFS(), func() string { return "test-key" }, untrusted, nil)
 		rr := httptest.NewRecorder()
 		handler.ServeHTTP(rr, httptest.NewRequest("GET", "/", nil))
 		if rr.Code != http.StatusOK {
@@ -261,7 +345,7 @@ func TestSPACookie_TrustGate(t *testing.T) {
 
 	t.Run("untrusted client gets no cookie on deep-link catch-all", func(t *testing.T) {
 		untrusted := func(*http.Request) bool { return false }
-		handler := NewSPAHandler(testSPAFS(), func() string { return "test-key" }, untrusted)
+		handler := NewSPAHandler(testSPAFS(), func() string { return "test-key" }, untrusted, nil)
 		rr := httptest.NewRecorder()
 		handler.ServeHTTP(rr, httptest.NewRequest("GET", "/config/general", nil))
 		if rr.Code != http.StatusOK {
@@ -276,7 +360,7 @@ func TestSPACookie_TrustGate(t *testing.T) {
 	})
 
 	t.Run("trusted client gets cookie", func(t *testing.T) {
-		handler := NewSPAHandler(testSPAFS(), func() string { return "test-key" }, alwaysTrusted)
+		handler := NewSPAHandler(testSPAFS(), func() string { return "test-key" }, alwaysTrusted, nil)
 		rr := httptest.NewRecorder()
 		handler.ServeHTTP(rr, httptest.NewRequest("GET", "/", nil))
 		if !hasCookie(rr) {
@@ -286,7 +370,7 @@ func TestSPACookie_TrustGate(t *testing.T) {
 }
 
 func TestNewSPAHandler_SetCookie(t *testing.T) {
-	handler := NewSPAHandler(testSPAFS(), func() string { return "test-key" }, alwaysTrusted)
+	handler := NewSPAHandler(testSPAFS(), func() string { return "test-key" }, alwaysTrusted, nil)
 	rr := httptest.NewRecorder()
 	handler.ServeHTTP(rr, httptest.NewRequest("GET", "/", nil))
 

@@ -219,27 +219,10 @@ func splitHostPortNormalized(hostport, defaultScheme string) (host, port string)
 	return h, p
 }
 
-// requestScheme returns "https" if r uses TLS directly. If r.TLS is nil and the
-// request originates from a trusted source (per config.IsTrustedRequest), it
-// also inspects forwarding headers (X-Forwarded-Proto, X-Forwarded-Scheme, and
-// the proto= of every Forwarded element) for an "https" scheme; otherwise
-// returns "http".
+// requestScheme returns the effective scheme ("https" or "http") for r,
+// delegating to config.RequestScheme.
 func requestScheme(r *http.Request, cfg AuthConfig) string {
-	if r.TLS != nil {
-		return "https"
-	}
-	if trusted, _ := config.IsTrustedRequest(r, cfg.TrustedRanges, cfg.VerifyXFF, cfg.ForwardHeader); trusted {
-		if strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https") ||
-			strings.EqualFold(r.Header.Get("X-Forwarded-Scheme"), "https") {
-			return "https"
-		}
-		for _, proto := range config.ForwardedProtos(r.Header) {
-			if strings.EqualFold(proto, "https") {
-				return "https"
-			}
-		}
-	}
-	return "http"
+	return config.RequestScheme(r, cfg.TrustedRanges, cfg.VerifyXFF, cfg.ForwardHeader)
 }
 
 // sameOrigin reports whether hostportA (with schemeA) and hostportB (with schemeB)

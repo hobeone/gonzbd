@@ -289,7 +289,7 @@ func serveMode(configPath, listenOverride, logLevelsOverride, pidPath string, ve
 		}
 		return trusted
 	}
-	webHandler, err := web.Handler(apiSrv.SessionKey, trustedFn)
+	webHandler, err := newWebHandler(cfg, apiSrv.SessionKey, trustedFn)
 	if err != nil {
 		return fmt.Errorf("web handler: %w", err)
 	}
@@ -602,6 +602,16 @@ func newServers(cfg *config.Config, httpHandler, httpsHandler http.Handler, log 
 	}
 
 	return httpSrv, httpsSrv
+}
+
+// newWebHandler builds the web UI handler wired to config.RequestScheme using
+// live config settings.
+func newWebHandler(cfg *config.Config, sessionKey func() string, trustedFn func(*http.Request) bool) (http.Handler, error) {
+	schemeFn := func(r *http.Request) string {
+		gen := cfg.GetGeneral()
+		return config.RequestScheme(r, gen.TrustedRanges(), gen.VerifyXFFHeader, gen.TrustedForwardHeader)
+	}
+	return web.Handler(sessionKey, trustedFn, schemeFn)
 }
 
 // composeRouter produces the outer HTTP handler that routes /api requests

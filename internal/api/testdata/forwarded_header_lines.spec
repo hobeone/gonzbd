@@ -10,9 +10,17 @@ file internal/config/trust.go
 --- end
 
 [requestScheme reads proto= from the first Forwarded line only]
-file internal/api/middleware.go
+file internal/config/trust.go
 --- anchor
-		for _, proto := range config.ForwardedProtos(r.Header) {
+		for _, proto := range forwardedProtos(r.Header) {
 --- replace
-		for _, proto := range config.ForwardedProtos(http.Header{"Forwarded": {r.Header.Get("Forwarded")}}) {
+		for _, proto := range forwardedProtos(http.Header{"Forwarded": {r.Header.Get("Forwarded")}}) {
+--- end
+
+[requestScheme reads X-Forwarded-Proto/X-Forwarded-Scheme from the first line only]
+file internal/config/trust.go
+--- anchor
+	for _, line := range h.Values(name) {
+--- replace
+	for _, line := range []string{h.Get(name)} {
 --- end
