@@ -166,6 +166,24 @@ describe('HistoryTable', () => {
 		expect(cleanupHistory).toHaveBeenCalledWith('failed', 30, true);
 	});
 
+	it('unticks deleteFiles when switching from Failed only back to All entries', async () => {
+		vi.mocked(cleanupHistory).mockResolvedValue({ deleted: 0, failed: 0 });
+		render(HistoryTable);
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Clean Up' }));
+		const dialog = screen.getByRole('dialog', { name: 'Clean Up History' });
+		const checkbox = within(dialog).getByLabelText('Also delete downloaded files from disk');
+
+		expect(checkbox).not.toBeChecked();
+		await fireEvent.click(within(dialog).getByRole('radio', { name: 'Failed only' }));
+		expect(checkbox).toBeChecked();
+		await fireEvent.click(within(dialog).getByRole('radio', { name: 'All entries' }));
+		expect(checkbox).not.toBeChecked();
+		await fireEvent.click(within(dialog).getByRole('button', { name: 'Clean Up' }));
+
+		expect(cleanupHistory).toHaveBeenCalledWith('all', null, false);
+	});
+
 	it('validates custom age input and prevents submission on invalid values', async () => {
 		vi.mocked(cleanupHistory).mockResolvedValue({ deleted: 0, failed: 0 });
 		render(HistoryTable);

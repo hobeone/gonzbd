@@ -297,6 +297,16 @@ describe('History Store', () => {
 		expect(refreshQueue).toHaveBeenCalled();
 	});
 
+	it('cleanupHistory resets page to 0 before polling', async () => {
+		setHistoryPage(2);
+		vi.mocked(postAction).mockResolvedValue({ status: true });
+		mockHistoryOk();
+
+		await cleanupHistory('all', 30, false);
+
+		expect(getHistoryPage()).toBe(0);
+	});
+
 	it('retryHistoryJob sends retry action', async () => {
 		vi.mocked(postAction).mockResolvedValue({ status: true });
 		mockHistoryOk();

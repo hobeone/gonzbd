@@ -910,6 +910,9 @@ func TestHistoryDelete_RemoveHistoryJobErrorLog(t *testing.T) {
 	if deleted, ok := m["deleted"].(float64); !ok || deleted != 1 {
 		t.Errorf("deleted = %v; want 1", m["deleted"])
 	}
+	if failed, ok := m["failed"].(float64); !ok || failed != 1 {
+		t.Errorf("failed = %v; want 1", m["failed"])
+	}
 
 	if !rec.hasWarn("failed to remove job during bulk delete", "hist_fail", "simulated history delete failure") {
 		t.Errorf("expected warning log not found in records: %v", rec.records)
@@ -1007,6 +1010,9 @@ func TestHistoryDelete_OlderThanDays(t *testing.T) {
 	t.Run("scope failed", func(t *testing.T) {
 		t.Parallel()
 		s, repo := testHistoryServer(t)
+		recApp := &recordRemoveHistoryApp{}
+		recApp.History = repo
+		s.setAppServices(recApp)
 		now := time.Now()
 		oldDone := seedEntry(t, repo, "OldDone", "Completed", "tv", now.AddDate(0, 0, -20))
 		oldFail := seedEntry(t, repo, "OldFail", "Failed", "tv", now.AddDate(0, 0, -20))
@@ -1025,6 +1031,9 @@ func TestHistoryDelete_OlderThanDays(t *testing.T) {
 		if resp.Deleted != 1 {
 			t.Fatalf("deleted = %d; want 1", resp.Deleted)
 		}
+		if len(recApp.calls) != 1 || recApp.calls[0].id != oldFail {
+			t.Fatalf("RemoveHistoryJobIf calls = %+v; want only [%s]", recApp.calls, oldFail)
+		}
 		if _, err := repo.Get(t.Context(), oldFail); !errors.Is(err, history.ErrNotFound) {
 			t.Errorf("oldFail should be deleted, got %v", err)
 		}
@@ -1039,6 +1048,9 @@ func TestHistoryDelete_OlderThanDays(t *testing.T) {
 	t.Run("scope completed", func(t *testing.T) {
 		t.Parallel()
 		s, repo := testHistoryServer(t)
+		recApp := &recordRemoveHistoryApp{}
+		recApp.History = repo
+		s.setAppServices(recApp)
 		now := time.Now()
 		oldDone := seedEntry(t, repo, "OldDone", "Completed", "tv", now.AddDate(0, 0, -20))
 		oldFail := seedEntry(t, repo, "OldFail", "Failed", "tv", now.AddDate(0, 0, -20))
@@ -1056,6 +1068,9 @@ func TestHistoryDelete_OlderThanDays(t *testing.T) {
 		}
 		if resp.Deleted != 1 {
 			t.Fatalf("deleted = %d; want 1", resp.Deleted)
+		}
+		if len(recApp.calls) != 1 || recApp.calls[0].id != oldDone {
+			t.Fatalf("RemoveHistoryJobIf calls = %+v; want only [%s]", recApp.calls, oldDone)
 		}
 		if _, err := repo.Get(t.Context(), oldDone); !errors.Is(err, history.ErrNotFound) {
 			t.Errorf("oldDone should be deleted, got %v", err)

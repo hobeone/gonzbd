@@ -66,6 +66,7 @@
 	let cleanupAgePreset = $state<AgePreset>('any');
 	let cleanupCustomDays = $state('');
 	let cleanupDeleteFiles = $state(false);
+	let cleanupDeleteFilesUserSet = $state(false);
 	let cleaningUp = $state(false);
 
 	let prevCleanupScope = $state<CleanupScope>('all');
@@ -77,14 +78,15 @@
 			cleanupAgePreset = 'any';
 			cleanupCustomDays = '';
 			cleanupDeleteFiles = false;
+			cleanupDeleteFilesUserSet = false;
 		}
 	});
 
 	$effect(() => {
 		if (!showCleanupModal) return;
 		if (cleanupScope !== prevCleanupScope) {
-			if (cleanupScope === 'failed') {
-				cleanupDeleteFiles = true;
+			if (!cleanupDeleteFilesUserSet) {
+				cleanupDeleteFiles = cleanupScope === 'failed';
 			}
 			prevCleanupScope = cleanupScope;
 		}
@@ -347,6 +349,9 @@
 			type="checkbox"
 			id="cleanup-delete-files"
 			bind:checked={cleanupDeleteFiles}
+			onchange={() => {
+				cleanupDeleteFilesUserSet = true;
+			}}
 			class="size-4 rounded border-border text-primary focus:ring-primary"
 		/>
 		<label for="cleanup-delete-files" class="text-xs font-medium text-foreground cursor-pointer">

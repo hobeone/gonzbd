@@ -89,6 +89,7 @@ class HistoryStore extends BasePollStore {
 			deleted?: number;
 			failed?: number;
 		};
+		this.currentPageState = 0;
 		await this.poll();
 		return res ?? {};
 	}
