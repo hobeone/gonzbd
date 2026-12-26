@@ -60,7 +60,7 @@ file internal/api/router.go
 [a mode gated at a level no caller can satisfy]
 file internal/api/router.go
 --- anchor
-		"queue":        {handler: s.modeQueue, level: LevelProtected},
+		"queue":              {handler: s.modeQueue, level: LevelProtected},
 --- replace
-		"queue":        {handler: s.modeQueue, level: 99},
+		"queue":              {handler: s.modeQueue, level: 99},
 --- end

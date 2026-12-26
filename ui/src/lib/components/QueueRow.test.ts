@@ -1,7 +1,13 @@
 import { render, screen, fireEvent, within } from '@testing-library/svelte';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import QueueRow from './QueueRow.svelte';
-import type { QueueResponse, QueueSlot } from '#lib/types.js';
+import type { QueueFile, QueueSlot } from '#lib/types.js';
+import {
+	makeDirectUnpackStatus,
+	makeQueueFile,
+	makeQueueResponse,
+	makeQueueSlot
+} from '#lib/stores/testing/fixtures.js';
 import type { WSEvent } from '#lib/stores/websocket.svelte.js';
 import { formatSize } from '#lib/utils.js';
 
@@ -36,37 +42,10 @@ import { fetchQueueJobDetail, postAction } from '#lib/api.js';
 import { showToast } from '#lib/stores/warnings.svelte.js';
 
 describe('QueueRow', () => {
-	const baseSlot: QueueSlot = {
-		index: 0,
-		nzo_id: '123',
-		name: 'Test.NZB',
-		filename: 'Test.NZB',
+	const baseSlot = makeQueueSlot({
 		cat: 'TV',
-		priority: 'Normal',
-		status: 'Downloading',
-		user_paused: false,
-		size: '100 MB',
-		sizeleft: '50 MB',
-		percentage: '50.5',
-		remaining_bytes: 52428800,
-		bytes: 104857600,
-		mb: 100,
-		mbleft: 50,
-		pp: '3',
-		script: 'none',
-		password: '',
-		failed_bytes: 0,
-		bytes_durable: 0,
-		progress_verified: true,
-		repair_state: 'intact',
-		recovery_bytes: 0,
-		recovery_files: 0,
-		current_stage: 'download',
-		articles_remaining: 100,
-		in_flight_articles: 0,
-		eta_seconds: 0,
-		current_file: ''
-	};
+		percentage: '50.5'
+	});
 
 	beforeEach(() => vi.clearAllMocks());
 
@@ -255,27 +234,40 @@ describe('QueueRow', () => {
 	it('drawer renders multiple files with duplicate names without each_key_duplicate', async () => {
 		const dupName =
 			'Transfixed.25.04.26.Ariel.Demure.Getting.His.Attention.XXX.1080p.MP4-Narcos_[1a57ee682';
-		vi.mocked(fetchQueueJobDetail).mockResolvedValue({
-			status: true,
-			queue: {
-				slots: [
-					{
-						...baseSlot,
-						files: [
-							{
-								name: dupName,
-								bytes: 1000,
-								bytes_downloaded: 500,
-								verified: true,
-								state: 'downloading'
-							},
-							{ name: dupName, bytes: 2000, bytes_downloaded: 0, verified: true, state: 'queued' },
-							{ name: dupName, bytes: 1500, bytes_downloaded: 1500, verified: true, state: 'done' }
-						]
-					}
-				]
-			}
-		} as unknown as QueueResponse);
+		vi.mocked(fetchQueueJobDetail).mockResolvedValue(
+			makeQueueResponse({
+				queue: {
+					slots: [
+						{
+							...baseSlot,
+							files: [
+								makeQueueFile({
+									name: dupName,
+									bytes: 1000,
+									bytes_downloaded: 500,
+									verified: true,
+									state: 'downloading'
+								}),
+								makeQueueFile({
+									name: dupName,
+									bytes: 2000,
+									bytes_downloaded: 0,
+									verified: true,
+									state: 'queued'
+								}),
+								makeQueueFile({
+									name: dupName,
+									bytes: 1500,
+									bytes_downloaded: 1500,
+									verified: true,
+									state: 'done'
+								})
+							]
+						}
+					]
+				}
+			})
+		);
 
 		// Capture any console.error from Svelte; if the keyed-each
 		// machinery throws a duplicate-key error in dev mode it lands
@@ -339,10 +331,11 @@ describe('QueueRow', () => {
 					state: 'done' as const
 				}
 			];
-			vi.mocked(fetchQueueJobDetail).mockResolvedValue({
-				status: true,
-				queue: { slots: [{ ...baseSlot, files: initialFiles }] }
-			} as unknown as QueueResponse);
+			vi.mocked(fetchQueueJobDetail).mockResolvedValue(
+				makeQueueResponse({
+					queue: { slots: [{ ...baseSlot, files: initialFiles }] }
+				})
+			);
 
 			const { container } = render(QueueRow, { slot: baseSlot, onremove: () => {} });
 
@@ -361,32 +354,33 @@ describe('QueueRow', () => {
 			expect(aRowBefore).toBeTruthy();
 
 			// Updated payload: only bytes_downloaded on file[0] moves.
-			vi.mocked(fetchQueueJobDetail).mockResolvedValue({
-				status: true,
-				queue: {
-					slots: [
-						{
-							...baseSlot,
-							files: [
-								{
-									name: 'a.mkv',
-									bytes: 1000,
-									bytes_downloaded: 500,
-									verified: true,
-									state: 'downloading' as const
-								},
-								{
-									name: 'b.mkv',
-									bytes: 1000,
-									bytes_downloaded: 1000,
-									verified: true,
-									state: 'done' as const
-								}
-							]
-						}
-					]
-				}
-			} as unknown as QueueResponse);
+			vi.mocked(fetchQueueJobDetail).mockResolvedValue(
+				makeQueueResponse({
+					queue: {
+						slots: [
+							{
+								...baseSlot,
+								files: [
+									{
+										name: 'a.mkv',
+										bytes: 1000,
+										bytes_downloaded: 500,
+										verified: true,
+										state: 'downloading' as const
+									},
+									{
+										name: 'b.mkv',
+										bytes: 1000,
+										bytes_downloaded: 1000,
+										verified: true,
+										state: 'done' as const
+									}
+								]
+							}
+						]
+					}
+				})
+			);
 
 			// Fire a burst of queue_updated events — the throttle must
 			// coalesce them into one trailing fetch after 2 s.
@@ -437,25 +431,26 @@ describe('QueueRow', () => {
 	it('drawer does not tear down when parent passes a fresh slot reference', async () => {
 		vi.useFakeTimers();
 		try {
-			vi.mocked(fetchQueueJobDetail).mockResolvedValue({
-				status: true,
-				queue: {
-					slots: [
-						{
-							...baseSlot,
-							files: [
-								{
-									name: 'a.mkv',
-									bytes: 1000,
-									bytes_downloaded: 100,
-									verified: true,
-									state: 'downloading' as const
-								}
-							]
-						}
-					]
-				}
-			} as unknown as QueueResponse);
+			vi.mocked(fetchQueueJobDetail).mockResolvedValue(
+				makeQueueResponse({
+					queue: {
+						slots: [
+							{
+								...baseSlot,
+								files: [
+									{
+										name: 'a.mkv',
+										bytes: 1000,
+										bytes_downloaded: 100,
+										verified: true,
+										state: 'downloading' as const
+									}
+								]
+							}
+						]
+					}
+				})
+			);
 
 			const { container, rerender } = render(QueueRow, {
 				slot: baseSlot,
@@ -501,25 +496,26 @@ describe('QueueRow', () => {
 	it('drawer handles file-list length change by replacing the array', async () => {
 		vi.useFakeTimers();
 		try {
-			vi.mocked(fetchQueueJobDetail).mockResolvedValue({
-				status: true,
-				queue: {
-					slots: [
-						{
-							...baseSlot,
-							files: [
-								{
-									name: 'a.mkv',
-									bytes: 1000,
-									bytes_downloaded: 0,
-									verified: true,
-									state: 'queued' as const
-								}
-							]
-						}
-					]
-				}
-			} as unknown as QueueResponse);
+			vi.mocked(fetchQueueJobDetail).mockResolvedValue(
+				makeQueueResponse({
+					queue: {
+						slots: [
+							{
+								...baseSlot,
+								files: [
+									{
+										name: 'a.mkv',
+										bytes: 1000,
+										bytes_downloaded: 0,
+										verified: true,
+										state: 'queued' as const
+									}
+								]
+							}
+						]
+					}
+				})
+			);
 
 			const { container } = render(QueueRow, { slot: baseSlot, onremove: () => {} });
 			const row = container.querySelector('tr[class*="cursor-pointer"]') as HTMLElement;
@@ -528,39 +524,40 @@ describe('QueueRow', () => {
 			await vi.waitFor(() => expect(screen.getByText('a.mkv')).toBeInTheDocument());
 
 			// Refresh returns three files — length grew.
-			vi.mocked(fetchQueueJobDetail).mockResolvedValue({
-				status: true,
-				queue: {
-					slots: [
-						{
-							...baseSlot,
-							files: [
-								{
-									name: 'a.mkv',
-									bytes: 1000,
-									bytes_downloaded: 0,
-									verified: true,
-									state: 'queued' as const
-								},
-								{
-									name: 'b.mkv',
-									bytes: 1000,
-									bytes_downloaded: 0,
-									verified: true,
-									state: 'queued' as const
-								},
-								{
-									name: 'c.mkv',
-									bytes: 1000,
-									bytes_downloaded: 0,
-									verified: true,
-									state: 'queued' as const
-								}
-							]
-						}
-					]
-				}
-			} as unknown as QueueResponse);
+			vi.mocked(fetchQueueJobDetail).mockResolvedValue(
+				makeQueueResponse({
+					queue: {
+						slots: [
+							{
+								...baseSlot,
+								files: [
+									{
+										name: 'a.mkv',
+										bytes: 1000,
+										bytes_downloaded: 0,
+										verified: true,
+										state: 'queued' as const
+									},
+									{
+										name: 'b.mkv',
+										bytes: 1000,
+										bytes_downloaded: 0,
+										verified: true,
+										state: 'queued' as const
+									},
+									{
+										name: 'c.mkv',
+										bytes: 1000,
+										bytes_downloaded: 0,
+										verified: true,
+										state: 'queued' as const
+									}
+								]
+							}
+						]
+					}
+				})
+			);
 
 			capturedWSHandler!({ event: 'queue_updated' });
 			await vi.advanceTimersByTimeAsync(2500);
@@ -577,14 +574,14 @@ describe('QueueRow', () => {
 	it('renders direct unpack status and progress bar when active', async () => {
 		const activeSlot: QueueSlot = {
 			...baseSlot,
-			direct_unpack: {
+			direct_unpack: makeDirectUnpackStatus({
 				active: true,
 				current_set: 'test_set',
 				completed_volumes: 3,
 				total_volumes: 10,
 				success_sets: ['set_a'],
 				failed_sets: ['set_b']
-			}
+			})
 		};
 
 		const { container } = render(QueueRow, { slot: activeSlot, onremove: () => {} });
@@ -636,11 +633,12 @@ describe('QueueRow', () => {
 	 * totals more than the row above it and nothing explains the gap.
 	 */
 	describe('held-back subtotal', () => {
-		const withFiles = (files: unknown[]) =>
-			vi.mocked(fetchQueueJobDetail).mockResolvedValue({
-				status: true,
-				queue: { slots: [{ ...baseSlot, files }] }
-			} as unknown as QueueResponse);
+		const withFiles = (files: QueueFile[]) =>
+			vi.mocked(fetchQueueJobDetail).mockResolvedValue(
+				makeQueueResponse({
+					queue: { slots: [{ ...baseSlot, files }] }
+				})
+			);
 
 		const openDrawer = async () => {
 			const { container } = render(QueueRow, { slot: baseSlot, onremove: () => {} });
@@ -711,10 +709,11 @@ describe('QueueRow', () => {
 	describe('health verdict', () => {
 		const healthOf = async (repair_state: QueueSlot['repair_state'], failed_bytes = 0) => {
 			const slot = { ...baseSlot, repair_state, failed_bytes };
-			vi.mocked(fetchQueueJobDetail).mockResolvedValue({
-				status: true,
-				queue: { slots: [slot] }
-			} as unknown as QueueResponse);
+			vi.mocked(fetchQueueJobDetail).mockResolvedValue(
+				makeQueueResponse({
+					queue: { slots: [slot] }
+				})
+			);
 			const { container } = render(QueueRow, { slot, onremove: () => {} });
 			const row = container.querySelector('tr[class*="cursor-pointer"]') as HTMLElement;
 			await fireEvent.click(row);
@@ -952,11 +951,12 @@ describe('QueueRow', () => {
 			expect(screen.getByTestId('progress-cell').getAttribute('title')).toBeFalsy();
 		});
 
-		async function openDrawer(files: unknown[]) {
-			vi.mocked(fetchQueueJobDetail).mockResolvedValue({
-				status: true,
-				queue: { slots: [{ ...baseSlot, files }] }
-			} as unknown as QueueResponse);
+		async function openDrawer(files: QueueFile[]) {
+			vi.mocked(fetchQueueJobDetail).mockResolvedValue(
+				makeQueueResponse({
+					queue: { slots: [{ ...baseSlot, files }] }
+				})
+			);
 			const view = render(QueueRow, { slot: baseSlot, onremove: () => {} });
 			const row = view.container.querySelector('tr[class*="cursor-pointer"]') as HTMLElement;
 			await fireEvent.click(row);
@@ -983,25 +983,26 @@ describe('QueueRow', () => {
 				expect(screen.getAllByLabelText('not yet verified')).toHaveLength(1);
 				const before = screen.getByText('a.mkv').closest('tr');
 
-				vi.mocked(fetchQueueJobDetail).mockResolvedValue({
-					status: true,
-					queue: {
-						slots: [
-							{
-								...baseSlot,
-								files: [
-									{
-										name: 'a.mkv',
-										bytes: 1000,
-										bytes_downloaded: 0,
-										verified: true,
-										state: 'queued'
-									}
-								]
-							}
-						]
-					}
-				} as unknown as QueueResponse);
+				vi.mocked(fetchQueueJobDetail).mockResolvedValue(
+					makeQueueResponse({
+						queue: {
+							slots: [
+								{
+									...baseSlot,
+									files: [
+										{
+											name: 'a.mkv',
+											bytes: 1000,
+											bytes_downloaded: 0,
+											verified: true,
+											state: 'queued'
+										}
+									]
+								}
+							]
+						}
+					})
+				);
 				capturedWSHandler!({ event: 'queue_updated' });
 				await vi.advanceTimersByTimeAsync(2500);
 				await vi.waitFor(() => expect(screen.queryByLabelText('not yet verified')).toBeNull());
@@ -1046,10 +1047,11 @@ describe('QueueRow', () => {
 		});
 
 		it('shows Articles Left in the drawer for a Queued slot while hiding ETA and Current File', async () => {
-			vi.mocked(fetchQueueJobDetail).mockResolvedValue({
-				status: true,
-				queue: { slots: [{ ...baseSlot, files: [] }] }
-			} as unknown as QueueResponse);
+			vi.mocked(fetchQueueJobDetail).mockResolvedValue(
+				makeQueueResponse({
+					queue: { slots: [{ ...baseSlot, files: [] }] }
+				})
+			);
 			const { container } = render(QueueRow, {
 				slot: {
 					...baseSlot,
@@ -1073,10 +1075,11 @@ describe('QueueRow', () => {
 		});
 
 		it('hides Articles Left in the drawer while progress is unverified', async () => {
-			vi.mocked(fetchQueueJobDetail).mockResolvedValue({
-				status: true,
-				queue: { slots: [{ ...baseSlot, files: [] }] }
-			} as unknown as QueueResponse);
+			vi.mocked(fetchQueueJobDetail).mockResolvedValue(
+				makeQueueResponse({
+					queue: { slots: [{ ...baseSlot, files: [] }] }
+				})
+			);
 			const { container } = render(QueueRow, {
 				slot: {
 					...baseSlot,

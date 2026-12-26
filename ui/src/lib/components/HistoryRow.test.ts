@@ -1,8 +1,13 @@
 import { render, screen, fireEvent } from '@testing-library/svelte';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import HistoryRow from './HistoryRow.svelte';
-import type { HistorySlot } from '#lib/types.js';
+import { makeHistorySlot } from '#lib/stores/testing/fixtures.js';
+import { fetchHistoryScriptLog } from '#lib/api.js';
 import { retryHistoryJob } from '#lib/stores/history.svelte.js';
+
+vi.mock('#lib/api.js', () => ({
+	fetchHistoryScriptLog: vi.fn()
+}));
 
 vi.mock('#lib/stores/history.svelte.js', () => ({
 	retryHistoryJob: vi.fn()
@@ -13,30 +18,7 @@ vi.mock('#lib/stores/warnings.svelte.js', () => ({
 }));
 
 describe('HistoryRow', () => {
-	const baseSlot: HistorySlot = {
-		nzo_id: '456',
-		name: 'Completed.Job',
-		nzb_name: 'Completed.NZB',
-		category: 'TV',
-		status: 'Completed',
-		size: '200 MB',
-		completed: 1700000000,
-		download_time: 120,
-		postproc_time: 30,
-		bytes: 209715200,
-		downloaded: 209715200,
-		completeness: 100,
-		path: '/data/completed/job',
-		fail_message: '',
-		storage: '30 days',
-		script: 'none',
-		script_log: '',
-		script_line: '',
-		meta: '',
-		url_info: '',
-		unwanted_ext: 0,
-		stage_log: []
-	};
+	const baseSlot = makeHistorySlot();
 
 	beforeEach(() => {
 		vi.clearAllMocks();
@@ -274,5 +256,65 @@ describe('HistoryRow', () => {
 		const row = container.querySelector('tr')!;
 		await fireEvent.click(row);
 		expect(container.textContent).not.toContain('Post-Processing');
+	});
+
+	// ── Script log modal ──
+
+	it('hides Script section and row action when script is none and script_line is empty', async () => {
+		const { container } = render(HistoryRow, { slot: baseSlot, onremove: vi.fn() });
+		expect(screen.queryByTitle('Script Output Log')).not.toBeInTheDocument();
+
+		await fireEvent.click(container.querySelector('tr')!);
+		expect(screen.queryByRole('button', { name: 'View Script Log' })).not.toBeInTheDocument();
+	});
+
+	it('expands Script summary and loads script log into modal on View Script Log click', async () => {
+		vi.mocked(fetchHistoryScriptLog).mockResolvedValue({
+			status: true,
+			nzo_id: '456',
+			script_log: 'line one\nline two\n'
+		});
+		const slot = { ...baseSlot, script: 'notify.sh', script_line: 'Ran notify.sh' };
+		const { container } = render(HistoryRow, { slot, onremove: vi.fn() });
+
+		await fireEvent.click(container.querySelector('tr')!);
+		expect(container.textContent).toContain('notify.sh');
+		expect(container.textContent).toContain('Ran notify.sh');
+
+		await fireEvent.click(screen.getByRole('button', { name: 'View Script Log' }));
+
+		expect(fetchHistoryScriptLog).toHaveBeenCalledWith('456');
+		expect(await screen.findByText(/line one\s+line two/)).toBeInTheDocument();
+	});
+
+	it('shows empty placeholder when script_log is empty', async () => {
+		vi.mocked(fetchHistoryScriptLog).mockResolvedValue({
+			status: true,
+			nzo_id: '456',
+			script_log: ''
+		});
+		const slot = { ...baseSlot, script: 'notify.sh', script_line: 'Ran notify.sh' };
+		render(HistoryRow, { slot, onremove: vi.fn() });
+
+		await fireEvent.click(screen.getByTitle('Script Output Log'));
+
+		expect(fetchHistoryScriptLog).toHaveBeenCalledWith('456');
+		expect(await screen.findByText('No script output recorded.')).toBeInTheDocument();
+		// Clicking the row-action button must not toggle row expansion.
+		expect(screen.queryByText('Source')).not.toBeInTheDocument();
+	});
+
+	it('renders error alert when fetchHistoryScriptLog fails', async () => {
+		vi.mocked(fetchHistoryScriptLog).mockRejectedValue(
+			new Error('API 403: insufficient access level')
+		);
+		const slot = { ...baseSlot, script: 'notify.sh', script_line: 'Exit(1): boom' };
+		const { container } = render(HistoryRow, { slot, onremove: vi.fn() });
+
+		await fireEvent.click(container.querySelector('tr')!);
+		await fireEvent.click(screen.getByRole('button', { name: 'View Script Log' }));
+
+		const alert = await screen.findByRole('alert');
+		expect(alert).toHaveTextContent('API 403: insufficient access level');
 	});
 });

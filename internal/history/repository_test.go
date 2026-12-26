@@ -957,3 +957,61 @@ func TestScanEntry_PropagatesAScanError(t *testing.T) {
 		t.Errorf("got a non-nil Entry alongside an error: %+v", got)
 	}
 }
+
+func TestSearchOptions_CompletedBefore(t *testing.T) {
+	t.Parallel()
+	_, repo := openTestDB(t)
+	ctx := t.Context()
+
+	cutoff := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
+
+	before := sampleEntry("before_1", "Older Show", "Completed", "TV")
+	before.Completed = cutoff.Add(-time.Second)
+
+	exact := sampleEntry("exact_1", "Boundary Show", "Completed", "TV")
+	exact.Completed = cutoff
+
+	after := sampleEntry("after_1", "Newer Show", "Failed", "TV")
+	after.Completed = cutoff.Add(time.Second)
+
+	for _, e := range []Entry{before, exact, after} {
+		if err := repo.Add(ctx, e); err != nil {
+			t.Fatalf("Add %s: %v", e.NzoID, err)
+		}
+	}
+
+	opts := SearchOptions{CompletedBefore: cutoff}
+
+	gotSearch, err := repo.Search(ctx, opts)
+	if err != nil {
+		t.Fatalf("Search: %v", err)
+	}
+	if len(gotSearch) != 1 || gotSearch[0].NzoID != "before_1" {
+		t.Errorf("Search(CompletedBefore) = %v, want [before_1]", gotSearch)
+	}
+
+	gotCount, err := repo.Count(ctx, opts)
+	if err != nil {
+		t.Fatalf("Count: %v", err)
+	}
+	if gotCount != 1 {
+		t.Errorf("Count(CompletedBefore) = %d, want 1", gotCount)
+	}
+
+	gotIDs, err := repo.ListIDs(ctx, opts)
+	if err != nil {
+		t.Fatalf("ListIDs: %v", err)
+	}
+	if len(gotIDs) != 1 || gotIDs[0] != "before_1" {
+		t.Errorf("ListIDs(CompletedBefore) = %v, want [before_1]", gotIDs)
+	}
+
+	// Zero CompletedBefore must impose no cutoff filter.
+	allCount, err := repo.Count(ctx, SearchOptions{})
+	if err != nil {
+		t.Fatalf("Count(zero): %v", err)
+	}
+	if allCount != 3 {
+		t.Errorf("Count(zero) = %d, want 3", allCount)
+	}
+}

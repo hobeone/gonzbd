@@ -1,6 +1,6 @@
 import { render, screen, fireEvent } from '@testing-library/svelte';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import type { QueueDetail, QueueSlot } from '#lib/types.js';
+import { makeQueueDetail, makeQueueSlot } from '#lib/stores/testing/fixtures.js';
 import QueueTable from './QueueTable.svelte';
 import {
 	getQueueSlots,
@@ -26,11 +26,11 @@ vi.mock('#lib/stores/queue.svelte.js', () => ({
 
 describe('QueueTable', () => {
 	const mockSlots = [
-		{
+		makeQueueSlot({
 			nzo_id: '123',
 			name: 'Test.NZB',
 			filename: 'Test.NZB',
-			category: '*',
+			cat: '*',
 			priority: 'Normal',
 			status: 'Downloading',
 			size: '100 MB',
@@ -43,13 +43,13 @@ describe('QueueTable', () => {
 			pp: '3',
 			script: 'none',
 			password: ''
-		}
+		})
 	];
 
 	beforeEach(() => {
 		vi.clearAllMocks();
-		vi.mocked(getQueueSlots).mockReturnValue(mockSlots as unknown as QueueSlot[]);
-		vi.mocked(getQueue).mockReturnValue({ noofslots_total: 1 } as unknown as QueueDetail);
+		vi.mocked(getQueueSlots).mockReturnValue(mockSlots);
+		vi.mocked(getQueue).mockReturnValue(makeQueueDetail({ noofslots_total: 1, slots: mockSlots }));
 		vi.mocked(getError).mockReturnValue(null);
 		vi.mocked(getQueueSearch).mockReturnValue('');
 	});
@@ -100,7 +100,7 @@ describe('QueueTable', () => {
 
 	it('shows empty state when no slots', () => {
 		vi.mocked(getQueueSlots).mockReturnValue([]);
-		vi.mocked(getQueue).mockReturnValue({ noofslots_total: 0 } as unknown as QueueDetail);
+		vi.mocked(getQueue).mockReturnValue(makeQueueDetail({ noofslots_total: 0 }));
 		render(QueueTable);
 
 		expect(screen.getByText(/Queue is empty/i)).toBeInTheDocument();
@@ -118,10 +118,12 @@ describe('QueueTable', () => {
 		expect(screen.queryByTestId('verifying-files-banner')).toBeNull();
 		unmount();
 
-		vi.mocked(getQueue).mockReturnValue({
-			noofslots_total: 1,
-			verifying_jobs: 1
-		} as unknown as QueueDetail);
+		vi.mocked(getQueue).mockReturnValue(
+			makeQueueDetail({
+				noofslots_total: 1,
+				verifying_jobs: 1
+			})
+		);
 		const single = render(QueueTable);
 		expect(screen.getByTestId('verifying-files-banner')).toHaveTextContent(
 			/Checking downloaded files on disk for 1 job…/
@@ -129,10 +131,12 @@ describe('QueueTable', () => {
 		single.unmount();
 
 		vi.mocked(getQueueSlots).mockReturnValue([]);
-		vi.mocked(getQueue).mockReturnValue({
-			noofslots_total: 0,
-			verifying_jobs: 2
-		} as unknown as QueueDetail);
+		vi.mocked(getQueue).mockReturnValue(
+			makeQueueDetail({
+				noofslots_total: 0,
+				verifying_jobs: 2
+			})
+		);
 		render(QueueTable);
 		expect(screen.getByTestId('verifying-files-banner')).toHaveTextContent(/2 jobs…/);
 		expect(screen.getByText(/Queue is empty/i)).toBeInTheDocument();

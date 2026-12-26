@@ -56,8 +56,8 @@ func TestJobTransitions_LockSites(t *testing.T) {
 	want := []string{
 		"app.go:MarkHistoryCompleted",
 		"app.go:PruneHistory",
-		"app.go:RemoveHistoryJob",
 		"app.go:RemoveJob",
+		"app.go:removeHistoryJob",
 		"app.go:retryHistoryJob",
 		"job_finalizer.go:persistAndCommit",
 	}

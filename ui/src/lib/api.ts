@@ -85,6 +85,16 @@ export async function fetchHistory(
 	);
 }
 
+export interface HistoryScriptLogResponse {
+	status: boolean;
+	nzo_id: string;
+	script_log: string;
+}
+
+export async function fetchHistoryScriptLog(nzoId: string): Promise<HistoryScriptLogResponse> {
+	return fetchJSON<HistoryScriptLogResponse>(apiUrl('history_script_log', { nzo_id: nzoId }));
+}
+
 export async function fetchWarnings(): Promise<WarningsResponse> {
 	return fetchJSON<WarningsResponse>(apiUrl('warnings'));
 }

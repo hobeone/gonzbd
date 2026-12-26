@@ -910,6 +910,9 @@ func TestHistoryDelete_RemoveHistoryJobErrorLog(t *testing.T) {
 	if deleted, ok := m["deleted"].(float64); !ok || deleted != 1 {
 		t.Errorf("deleted = %v; want 1", m["deleted"])
 	}
+	if failed, ok := m["failed"].(float64); !ok || failed != 1 {
+		t.Errorf("failed = %v; want 1", m["failed"])
+	}
 
 	if !rec.hasWarn("failed to remove job during bulk delete", "hist_fail", "simulated history delete failure") {
 		t.Errorf("expected warning log not found in records: %v", rec.records)
@@ -942,4 +945,182 @@ func TestHistoryMarkCompleted_ContextCancelledError(t *testing.T) {
 	if rr.Code != http.StatusInternalServerError {
 		t.Errorf("got status %d, want 500", rr.Code)
 	}
+}
+
+type recordRemoveHistoryApp struct {
+	apitest.NopApp
+	calls []struct {
+		id          string
+		deleteFiles bool
+	}
+}
+
+func (a *recordRemoveHistoryApp) RemoveHistoryJob(ctx context.Context, id string, deleteFiles bool) error {
+	a.calls = append(a.calls, struct {
+		id          string
+		deleteFiles bool
+	}{id: id, deleteFiles: deleteFiles})
+	return a.NopApp.RemoveHistoryJob(ctx, id, deleteFiles)
+}
+
+func (a *recordRemoveHistoryApp) RemoveHistoryJobIf(ctx context.Context, id string, deleteFiles bool, match func(*history.Entry) bool) error {
+	a.calls = append(a.calls, struct {
+		id          string
+		deleteFiles bool
+	}{id: id, deleteFiles: deleteFiles})
+	return a.NopApp.RemoveHistoryJobIf(ctx, id, deleteFiles, match)
+}
+
+func TestHistoryDelete_OlderThanDays(t *testing.T) {
+	t.Parallel()
+
+	t.Run("scope all", func(t *testing.T) {
+		t.Parallel()
+		s, repo := testHistoryServer(t)
+		now := time.Now()
+		oldDone := seedEntry(t, repo, "OldDone", "Completed", "tv", now.AddDate(0, 0, -40))
+		oldFail := seedEntry(t, repo, "OldFail", "Failed", "tv", now.AddDate(0, 0, -35))
+		newDone := seedEntry(t, repo, "NewDone", "Completed", "tv", now.AddDate(0, 0, -5))
+
+		rr := apiGet(t, s.Handler(), "/api?mode=history&name=delete&value=all&older_than_days=30&apikey="+testAPIKey)
+		if rr.Code != http.StatusOK {
+			t.Fatalf("status = %d; want 200 (body: %s)", rr.Code, rr.Body.String())
+		}
+		var resp struct {
+			Status  bool `json:"status"`
+			Deleted int  `json:"deleted"`
+		}
+		if err := json.NewDecoder(rr.Body).Decode(&resp); err != nil {
+			t.Fatalf("decode: %v", err)
+		}
+		if !resp.Status || resp.Deleted != 2 {
+			t.Fatalf("resp = %+v; want status=true deleted=2", resp)
+		}
+		if _, err := repo.Get(t.Context(), oldDone); !errors.Is(err, history.ErrNotFound) {
+			t.Errorf("oldDone should be deleted, got %v", err)
+		}
+		if _, err := repo.Get(t.Context(), oldFail); !errors.Is(err, history.ErrNotFound) {
+			t.Errorf("oldFail should be deleted, got %v", err)
+		}
+		if _, err := repo.Get(t.Context(), newDone); err != nil {
+			t.Errorf("newDone should survive, got %v", err)
+		}
+	})
+
+	t.Run("scope failed", func(t *testing.T) {
+		t.Parallel()
+		s, repo := testHistoryServer(t)
+		recApp := &recordRemoveHistoryApp{}
+		recApp.History = repo
+		s.setAppServices(recApp)
+		now := time.Now()
+		oldDone := seedEntry(t, repo, "OldDone", "Completed", "tv", now.AddDate(0, 0, -20))
+		oldFail := seedEntry(t, repo, "OldFail", "Failed", "tv", now.AddDate(0, 0, -20))
+		newFail := seedEntry(t, repo, "NewFail", "Failed", "tv", now.AddDate(0, 0, -2))
+
+		rr := apiGet(t, s.Handler(), "/api?mode=history&name=delete&value=failed&older_than_days=7&apikey="+testAPIKey)
+		if rr.Code != http.StatusOK {
+			t.Fatalf("status = %d; want 200", rr.Code)
+		}
+		var resp struct {
+			Deleted int `json:"deleted"`
+		}
+		if err := json.NewDecoder(rr.Body).Decode(&resp); err != nil {
+			t.Fatalf("decode: %v", err)
+		}
+		if resp.Deleted != 1 {
+			t.Fatalf("deleted = %d; want 1", resp.Deleted)
+		}
+		if len(recApp.calls) != 1 || recApp.calls[0].id != oldFail {
+			t.Fatalf("RemoveHistoryJobIf calls = %+v; want only [%s]", recApp.calls, oldFail)
+		}
+		if _, err := repo.Get(t.Context(), oldFail); !errors.Is(err, history.ErrNotFound) {
+			t.Errorf("oldFail should be deleted, got %v", err)
+		}
+		if _, err := repo.Get(t.Context(), oldDone); err != nil {
+			t.Errorf("oldDone should survive, got %v", err)
+		}
+		if _, err := repo.Get(t.Context(), newFail); err != nil {
+			t.Errorf("newFail should survive, got %v", err)
+		}
+	})
+
+	t.Run("scope completed", func(t *testing.T) {
+		t.Parallel()
+		s, repo := testHistoryServer(t)
+		recApp := &recordRemoveHistoryApp{}
+		recApp.History = repo
+		s.setAppServices(recApp)
+		now := time.Now()
+		oldDone := seedEntry(t, repo, "OldDone", "Completed", "tv", now.AddDate(0, 0, -20))
+		oldFail := seedEntry(t, repo, "OldFail", "Failed", "tv", now.AddDate(0, 0, -20))
+		newDone := seedEntry(t, repo, "NewDone", "Completed", "tv", now.AddDate(0, 0, -2))
+
+		rr := apiGet(t, s.Handler(), "/api?mode=history&name=delete&value=completed&older_than_days=14&apikey="+testAPIKey)
+		if rr.Code != http.StatusOK {
+			t.Fatalf("status = %d; want 200", rr.Code)
+		}
+		var resp struct {
+			Deleted int `json:"deleted"`
+		}
+		if err := json.NewDecoder(rr.Body).Decode(&resp); err != nil {
+			t.Fatalf("decode: %v", err)
+		}
+		if resp.Deleted != 1 {
+			t.Fatalf("deleted = %d; want 1", resp.Deleted)
+		}
+		if len(recApp.calls) != 1 || recApp.calls[0].id != oldDone {
+			t.Fatalf("RemoveHistoryJobIf calls = %+v; want only [%s]", recApp.calls, oldDone)
+		}
+		if _, err := repo.Get(t.Context(), oldDone); !errors.Is(err, history.ErrNotFound) {
+			t.Errorf("oldDone should be deleted, got %v", err)
+		}
+		if _, err := repo.Get(t.Context(), oldFail); err != nil {
+			t.Errorf("oldFail should survive, got %v", err)
+		}
+		if _, err := repo.Get(t.Context(), newDone); err != nil {
+			t.Errorf("newDone should survive, got %v", err)
+		}
+	})
+
+	t.Run("delete_files propagates", func(t *testing.T) {
+		t.Parallel()
+		s, repo := testHistoryServer(t)
+		recApp := &recordRemoveHistoryApp{}
+		recApp.History = repo
+		s.setAppServices(recApp)
+
+		now := time.Now()
+		oldID := seedEntry(t, repo, "OldDone", "Completed", "tv", now.AddDate(0, 0, -10))
+		_ = seedEntry(t, repo, "NewDone", "Completed", "tv", now.AddDate(0, 0, -1))
+
+		rr := apiGet(t, s.Handler(), "/api?mode=history&name=delete&value=all&older_than_days=7&delete_files=1&apikey="+testAPIKey)
+		if rr.Code != http.StatusOK {
+			t.Fatalf("status = %d; want 200", rr.Code)
+		}
+		if len(recApp.calls) != 1 || recApp.calls[0].id != oldID || !recApp.calls[0].deleteFiles {
+			t.Fatalf("RemoveHistoryJob calls = %+v; want [{id:%s deleteFiles:true}]", recApp.calls, oldID)
+		}
+	})
+
+	for _, bad := range []string{"", "0", "-1", "abc", "36501"} {
+		t.Run("invalid older_than_days "+bad, func(t *testing.T) {
+			t.Parallel()
+			s, _ := testHistoryServer(t)
+			rr := apiGet(t, s.Handler(), "/api?mode=history&name=delete&value=all&older_than_days="+bad+"&apikey="+testAPIKey)
+			if rr.Code != http.StatusBadRequest {
+				t.Errorf("older_than_days=%s status = %d; want 400", bad, rr.Code)
+			}
+		})
+	}
+
+	t.Run("older_than_days with explicit nzo_id returns 400", func(t *testing.T) {
+		t.Parallel()
+		s, repo := testHistoryServer(t)
+		id := seedEntry(t, repo, "ExplicitJob", "Completed", "tv", time.Now().AddDate(0, 0, -10))
+		rr := apiGet(t, s.Handler(), "/api?mode=history&name=delete&value="+id+"&older_than_days=7&apikey="+testAPIKey)
+		if rr.Code != http.StatusBadRequest {
+			t.Errorf("status = %d; want 400 (body: %s)", rr.Code, rr.Body.String())
+		}
+	})
 }

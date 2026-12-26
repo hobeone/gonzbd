@@ -18,6 +18,7 @@ vi.mock('./connection.svelte', async () => {
 });
 
 import { capturedWSHandlers, capturedWSHandler, resetWSMock } from './testing/wsMock.js';
+import { makeQueueResponse, makeQueueSlot } from './testing/fixtures.js';
 import type { QueueResponse } from '#lib/types.js';
 
 import {
@@ -45,21 +46,20 @@ import {
 import { fetchQueue, postAction } from '#lib/api.js';
 
 const mockSlots = [
-	{ nzo_id: 'nzo_1', name: 'Job1', status: 'Downloading', remaining_bytes: 1000 },
-	{ nzo_id: 'nzo_2', name: 'Job2', status: 'Queued', remaining_bytes: 2000 }
+	makeQueueSlot({ nzo_id: 'nzo_1', name: 'Job1', status: 'Downloading', remaining_bytes: 1000 }),
+	makeQueueSlot({ nzo_id: 'nzo_2', name: 'Job2', status: 'Queued', remaining_bytes: 2000 })
 ];
 
 function mockQueueOk(slots = mockSlots) {
-	vi.mocked(fetchQueue).mockResolvedValue({
-		status: true,
-		queue: {
-			slots,
-			noofslots: slots.length,
-			paused: false,
-			speed: '1.0 M',
-			timeleft: '00:10:00'
-		}
-	} as unknown as QueueResponse);
+	vi.mocked(fetchQueue).mockResolvedValue(
+		makeQueueResponse({
+			queue: {
+				slots,
+				noofslots: slots.length,
+				paused: false
+			}
+		})
+	);
 }
 
 describe('Queue Store', () => {
@@ -69,10 +69,9 @@ describe('Queue Store', () => {
 		resetWSMock();
 		stopPolling();
 		// Reset singleton state.
-		vi.mocked(fetchQueue).mockResolvedValue({
-			status: true,
-			queue: { slots: [], noofslots: 0, paused: false }
-		} as unknown as QueueResponse);
+		vi.mocked(fetchQueue).mockResolvedValue(
+			makeQueueResponse({ queue: { slots: [], noofslots: 0, paused: false } })
+		);
 		setQueuePage(0);
 		setQueueLimit(10);
 		setQueueSearch('');
@@ -198,10 +197,7 @@ describe('Queue Store', () => {
 
 	it('an overlapping poll() settles only after the trailing re-poll has landed', async () => {
 		const okQueue = (paused: boolean) =>
-			({
-				status: true,
-				queue: { slots: [], noofslots: 0, paused, speed: '0', timeleft: '0:00:00' }
-			}) as unknown as QueueResponse;
+			makeQueueResponse({ queue: { slots: [], noofslots: 0, paused } });
 		let releaseFirst!: () => void;
 		vi.mocked(fetchQueue)
 			.mockImplementationOnce(
@@ -226,10 +222,9 @@ describe('Queue Store', () => {
 
 	it('pauseAll posts pause and re-polls so isPaused follows', async () => {
 		vi.mocked(postAction).mockResolvedValue({ status: true });
-		vi.mocked(fetchQueue).mockResolvedValue({
-			status: true,
-			queue: { slots: [], noofslots: 0, paused: true, speed: '0', timeleft: '0:00:00' }
-		} as unknown as QueueResponse);
+		vi.mocked(fetchQueue).mockResolvedValue(
+			makeQueueResponse({ queue: { slots: [], noofslots: 0, paused: true } })
+		);
 
 		await pauseAll();
 
@@ -327,10 +322,9 @@ describe('Queue Store', () => {
 	});
 
 	it('isPaused reflects queue paused state', async () => {
-		vi.mocked(fetchQueue).mockResolvedValue({
-			status: true,
-			queue: { slots: [], noofslots: 0, paused: true }
-		} as unknown as QueueResponse);
+		vi.mocked(fetchQueue).mockResolvedValue(
+			makeQueueResponse({ queue: { slots: [], noofslots: 0, paused: true } })
+		);
 		startPolling();
 		await vi.advanceTimersByTimeAsync(0);
 
@@ -364,14 +358,15 @@ describe('Queue Store', () => {
 		// totalRemainingBytes recomputed from the surviving slot.
 		expect(getTotalRemainingBytes()).toBe(2000);
 
-		resolveFetch({
-			status: true,
-			queue: {
-				slots: [{ nzo_id: 'nzo_2', name: 'Job2', remaining_bytes: 2000 }],
-				noofslots: 1,
-				paused: false
-			}
-		} as unknown as QueueResponse);
+		resolveFetch(
+			makeQueueResponse({
+				queue: {
+					slots: [makeQueueSlot({ nzo_id: 'nzo_2', name: 'Job2', remaining_bytes: 2000 })],
+					noofslots: 1,
+					paused: false
+				}
+			})
+		);
 		await vi.advanceTimersByTimeAsync(0);
 	});
 

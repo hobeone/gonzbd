@@ -186,22 +186,18 @@ describe('isAuthExpiredResponse', () => {
 	});
 
 	it('returns true for 200 OK text/html responses (inline login page)', () => {
-		const res = {
-			type: 'basic',
+		const res = new Response(null, {
 			status: 200,
-			ok: true,
-			headers: new Headers({ 'Content-Type': 'text/html; charset=utf-8' })
-		} as unknown as Response;
+			headers: { 'Content-Type': 'text/html; charset=utf-8' }
+		});
 		expect(isAuthExpiredResponse(res)).toBe(true);
 	});
 
 	it('returns false for normal 200 JSON responses and 403/500 errors', () => {
-		const okJson = {
-			type: 'basic',
+		const okJson = new Response(null, {
 			status: 200,
-			ok: true,
-			headers: new Headers({ 'Content-Type': 'application/json' })
-		} as unknown as Response;
+			headers: { 'Content-Type': 'application/json' }
+		});
 		expect(isAuthExpiredResponse(okJson)).toBe(false);
 		expect(isAuthExpiredResponse({ type: 'basic', status: 403, ok: false } as Response)).toBe(
 			false

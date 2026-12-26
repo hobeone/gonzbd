@@ -88,12 +88,13 @@ func (s *Server) registerModes() {
 		// — third-party clients (Sonarr, Radarr, NZB360) call it to
 		// classify a configured key before using it. Accepted risk,
 		// tracked as issue #112 (S6).
-		"auth":         {handler: s.modeAuth, level: LevelOpen},
-		"queue":        {handler: s.modeQueue, level: LevelProtected},
-		"addfile":      {handler: s.modeAddFile, level: LevelProtected},
-		"addurl":       {handler: s.modeAddURL, level: LevelProtected},
-		"addlocalfile": {handler: s.modeAddLocalFile, level: LevelAdmin},
-		"history":      {handler: s.modeHistory, level: LevelProtected},
+		"auth":               {handler: s.modeAuth, level: LevelOpen},
+		"queue":              {handler: s.modeQueue, level: LevelProtected},
+		"addfile":            {handler: s.modeAddFile, level: LevelProtected},
+		"addurl":             {handler: s.modeAddURL, level: LevelProtected},
+		"addlocalfile":       {handler: s.modeAddLocalFile, level: LevelAdmin},
+		"history":            {handler: s.modeHistory, level: LevelProtected},
+		"history_script_log": {handler: s.modeHistoryScriptLog, level: LevelAdmin},
 		// Status modes
 		//
 		// status_overview reveals the same host paths as about (see below), so
