@@ -167,10 +167,11 @@ func buildStages(cfg *config.Config, version string, log *slog.Logger, probe bin
 	repairStage.Apply(repairConfigFromPP(pp, probe, cmdCfg, extraPar2Args))
 	stages = append(stages, repairStage)
 
-	// RAR volume recovery: no-op unless normal filename-based RAR detection
-	// found nothing at all. Must run after Repair (so PAR2-based rename
-	// recovery, if a PAR2 set exists, gets first chance) and before Unpack
-	// (so a successful rename here is visible to Unpack's own Scan()).
+	// RAR volume recovery: no-op when every top-level RAR set detected by
+	// unpack.Scan already includes its first volume (.rar or .part0*1.rar).
+	// Must run after Repair (so PAR2-based rename recovery, if a PAR2 set
+	// exists, gets first chance) and before Unpack (so a successful rename
+	// here is visible to Unpack's own Scan()).
 	rarVolRecoveryStage := postproc.NewRarVolumeRecoveryStage()
 	rarVolRecoveryStage.Log = ppLog
 	rarVolRecoveryStage.SetEnabled(enableRarVolumeRecovery)
