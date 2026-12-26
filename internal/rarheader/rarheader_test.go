@@ -1,15 +1,22 @@
 package rarheader
 
 import (
+	"bufio"
 	"bytes"
+	"context"
 	"errors"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
+	"syscall"
 	"testing"
+	"time"
 )
 
 func TestIsRAR_RAR3Signature(t *testing.T) {
@@ -125,7 +132,7 @@ func TestDetectVersion_NotRAR(t *testing.T) {
 
 func TestInspect_NotRAR(t *testing.T) {
 	path := writeTemp(t, "notrar.bin", []byte("this is not a RAR file at all, just plain text"))
-	_, err := Inspect(path)
+	_, err := Inspect(t.Context(), path)
 	if !errors.Is(err, ErrNotRAR) {
 		t.Errorf("Inspect error = %v, want ErrNotRAR", err)
 	}
@@ -275,7 +282,7 @@ func TestInspect_CorruptedRAR5_Fallback(t *testing.T) {
 	data := append([]byte{}, rar5Sig...)
 	data = append(data, bytes.Repeat([]byte{0xFF}, 1000)...)
 	path := writeTemp(t, "corrupt.rar", data)
-	_, err := Inspect(path)
+	_, err := Inspect(t.Context(), path)
 	if err == nil {
 		t.Error("expected error for corrupted RAR5 file in Inspect")
 	}
@@ -285,7 +292,7 @@ func TestInspect_ValidRAR_Fixtures(t *testing.T) {
 	// Test on sample.rar
 	path5 := filepath.Join("..", "..", "test", "fixtures", "rar", "sample.rar")
 	if _, err := os.Stat(path5); err == nil {
-		info, err := Inspect(path5)
+		info, err := Inspect(t.Context(), path5)
 		if err != nil {
 			t.Fatalf("Inspect(%s) error: %v", path5, err)
 		}
@@ -301,7 +308,7 @@ func TestInspect_ValidRAR_Fixtures(t *testing.T) {
 	pathPart := filepath.Join("..", "..", "test", "fixtures", "rar", "multivolume", "du_test.part1.rar")
 	if _, err := os.Stat(pathPart); err == nil {
 		// Test Inspect (fallback or pure Go)
-		info, err := Inspect(pathPart)
+		info, err := Inspect(t.Context(), pathPart)
 		if err != nil {
 			t.Fatalf("Inspect(%s) error: %v", pathPart, err)
 		}
@@ -327,16 +334,16 @@ func TestInspect_ValidRAR_Fixtures(t *testing.T) {
 // archive's names through rarengine, compressed members included, and starts
 // no unrar process.
 func TestInspect_RAR4_ListsWithoutUnrar(t *testing.T) {
-	oldExecCommand := execCommand
-	defer func() { execCommand = oldExecCommand }()
+	oldBuild := buildUnrarCommand
+	defer func() { buildUnrarCommand = oldBuild }()
 	forked := false
-	execCommand = func(name string, args ...string) *exec.Cmd {
+	buildUnrarCommand = func(ctx context.Context, name string, args ...string) (*exec.Cmd, error) {
 		forked = true
-		return oldExecCommand(name, args...)
+		return oldBuild(ctx, name, args...)
 	}
 
 	rar3Path := filepath.Join("testdata", "rar3-comment-plain.rar")
-	info, err := Inspect(rar3Path)
+	info, err := Inspect(t.Context(), rar3Path)
 	if err != nil {
 		t.Fatalf("Inspect(%s) error: %v", rar3Path, err)
 	}
@@ -355,23 +362,23 @@ func TestInspect_RAR4_ListsWithoutUnrar(t *testing.T) {
 // rarengine cannot list -- an encrypted-header one, or here a corrupt one --
 // still goes to inspectViaUnrar, without calling the real unrar binary.
 func TestInspect_RAR4_EngineFailureRoutesToUnrar(t *testing.T) {
-	oldExecCommand := execCommand
-	defer func() { execCommand = oldExecCommand }()
+	oldBuild := buildUnrarCommand
+	defer func() { buildUnrarCommand = oldBuild }()
 
 	var capturedName string
 	var capturedArgs []string
-	execCommand = func(name string, args ...string) *exec.Cmd {
+	buildUnrarCommand = func(ctx context.Context, name string, args ...string) (*exec.Cmd, error) {
 		capturedName = name
 		capturedArgs = args
-		cmd := exec.Command(os.Args[0], "-test.run=TestHelperProcess_UnrarSuccess")
+		cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=TestHelperProcess_UnrarSuccess")
 		cmd.Env = append(os.Environ(), "GO_WANT_HELPER_PROCESS=1")
-		return cmd
+		return cmd, nil
 	}
 
 	data := append([]byte{}, rar3Sig...)
 	data = append(data, bytes.Repeat([]byte{0xFF}, 64)...)
 	rar3Path := writeTemp(t, "corrupt3.rar", data)
-	info, err := Inspect(rar3Path)
+	info, err := Inspect(t.Context(), rar3Path)
 	if err != nil {
 		t.Fatalf("Inspect(%s) error: %v", rar3Path, err)
 	}
@@ -391,16 +398,16 @@ func TestInspect_RAR4_EngineFailureRoutesToUnrar(t *testing.T) {
 }
 
 func TestInspectViaUnrar_Success(t *testing.T) {
-	oldExecCommand := execCommand
-	defer func() { execCommand = oldExecCommand }()
+	oldBuild := buildUnrarCommand
+	defer func() { buildUnrarCommand = oldBuild }()
 
-	execCommand = func(name string, args ...string) *exec.Cmd {
-		cmd := exec.Command(os.Args[0], "-test.run=TestHelperProcess_UnrarSuccess")
+	buildUnrarCommand = func(ctx context.Context, name string, args ...string) (*exec.Cmd, error) {
+		cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=TestHelperProcess_UnrarSuccess")
 		cmd.Env = append(os.Environ(), "GO_WANT_HELPER_PROCESS=1")
-		return cmd
+		return cmd, nil
 	}
 
-	info, err := inspectViaUnrar("dummy.rar", 3)
+	info, err := inspectViaUnrar(t.Context(), "dummy.rar", 3)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -455,17 +462,17 @@ func TestInspectNativeHelper(t *testing.T) {
 // fallback fails too, Inspect returns the engine's error with unrar's, so a host
 // without unrar still learns what is wrong with the archive.
 func TestInspect_BothRoutesFail_KeepsTheEngineError(t *testing.T) {
-	oldExecCommand := execCommand
-	defer func() { execCommand = oldExecCommand }()
-	execCommand = func(name string, args ...string) *exec.Cmd {
-		cmd := exec.Command(os.Args[0], "-test.run=TestHelperProcess_UnrarFailure")
+	oldBuild := buildUnrarCommand
+	defer func() { buildUnrarCommand = oldBuild }()
+	buildUnrarCommand = func(ctx context.Context, name string, args ...string) (*exec.Cmd, error) {
+		cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=TestHelperProcess_UnrarFailure")
 		cmd.Env = append(os.Environ(), "GO_WANT_HELPER_PROCESS=1")
-		return cmd
+		return cmd, nil
 	}
 
 	data := append([]byte{}, rar3Sig...)
 	data = append(data, bytes.Repeat([]byte{0xFF}, 64)...)
-	_, err := Inspect(writeTemp(t, "corrupt3.rar", data))
+	_, err := Inspect(t.Context(), writeTemp(t, "corrupt3.rar", data))
 	if !errors.Is(err, io.ErrUnexpectedEOF) {
 		t.Errorf("err = %v, want the engine's io.ErrUnexpectedEOF in it", err)
 	}
@@ -475,16 +482,16 @@ func TestInspect_BothRoutesFail_KeepsTheEngineError(t *testing.T) {
 }
 
 func TestInspectViaUnrar_Failure(t *testing.T) {
-	oldExecCommand := execCommand
-	defer func() { execCommand = oldExecCommand }()
+	oldBuild := buildUnrarCommand
+	defer func() { buildUnrarCommand = oldBuild }()
 
-	execCommand = func(name string, args ...string) *exec.Cmd {
-		cmd := exec.Command(os.Args[0], "-test.run=TestHelperProcess_UnrarFailure")
+	buildUnrarCommand = func(ctx context.Context, name string, args ...string) (*exec.Cmd, error) {
+		cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=TestHelperProcess_UnrarFailure")
 		cmd.Env = append(os.Environ(), "GO_WANT_HELPER_PROCESS=1")
-		return cmd
+		return cmd, nil
 	}
 
-	_, err := inspectViaUnrar("dummy.rar", 3)
+	_, err := inspectViaUnrar(t.Context(), "dummy.rar", 3)
 	if err == nil {
 		t.Fatal("expected error, got nil")
 	}
@@ -494,16 +501,16 @@ func TestInspectViaUnrar_Failure(t *testing.T) {
 }
 
 func TestInspectViaUnrar_PasswordError(t *testing.T) {
-	oldExecCommand := execCommand
-	defer func() { execCommand = oldExecCommand }()
+	oldBuild := buildUnrarCommand
+	defer func() { buildUnrarCommand = oldBuild }()
 
-	execCommand = func(name string, args ...string) *exec.Cmd {
-		cmd := exec.Command(os.Args[0], "-test.run=TestHelperProcess_UnrarPasswordError")
+	buildUnrarCommand = func(ctx context.Context, name string, args ...string) (*exec.Cmd, error) {
+		cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=TestHelperProcess_UnrarPasswordError")
 		cmd.Env = append(os.Environ(), "GO_WANT_HELPER_PROCESS=1")
-		return cmd
+		return cmd, nil
 	}
 
-	info, err := inspectViaUnrar("dummy.rar", 3)
+	info, err := inspectViaUnrar(t.Context(), "dummy.rar", 3)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -513,6 +520,310 @@ func TestInspectViaUnrar_PasswordError(t *testing.T) {
 	if !info.HeaderEncrypted {
 		t.Error("expected headerEncrypted=true")
 	}
+}
+
+func TestInspect_NilContextNormalized(t *testing.T) {
+	oldBuild := buildUnrarCommand
+	defer func() { buildUnrarCommand = oldBuild }()
+	buildUnrarCommand = func(ctx context.Context, name string, args ...string) (*exec.Cmd, error) {
+		cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=TestHelperProcess_UnrarSuccess")
+		cmd.Env = append(os.Environ(), "GO_WANT_HELPER_PROCESS=1")
+		return cmd, nil
+	}
+
+	data := append([]byte{}, rar3Sig...)
+	data = append(data, bytes.Repeat([]byte{0xFF}, 64)...)
+	//nolint:staticcheck // intentionally testing nil context normalization
+	info, err := Inspect(nil, writeTemp(t, "corrupt3.rar", data))
+	if err != nil {
+		t.Fatalf("Inspect(nil, ...) error: %v", err)
+	}
+	if len(info.Filenames) != 1 || info.Filenames[0] != "movie.mkv" {
+		t.Errorf("Filenames = %v, want [movie.mkv]", info.Filenames)
+	}
+}
+
+func TestInspectViaUnrar_PreCanceledContextDoesNotLaunchSubprocess(t *testing.T) {
+	oldBuild := buildUnrarCommand
+	defer func() { buildUnrarCommand = oldBuild }()
+
+	called := false
+	buildUnrarCommand = func(ctx context.Context, name string, args ...string) (*exec.Cmd, error) {
+		called = true
+		return oldBuild(ctx, name, args...)
+	}
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	data := append([]byte{}, rar3Sig...)
+	data = append(data, bytes.Repeat([]byte{0xFF}, 64)...)
+	info, err := Inspect(ctx, writeTemp(t, "corrupt3.rar", data))
+	if called {
+		t.Fatal("buildUnrarCommand was called with a pre-canceled context")
+	}
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("err = %v, want context.Canceled", err)
+	}
+	if info.Version != 3 {
+		t.Errorf("Version = %d, want 3", info.Version)
+	}
+}
+
+func TestInspectViaUnrar_AppliesTimeout(t *testing.T) {
+	oldBuild := buildUnrarCommand
+	defer func() { buildUnrarCommand = oldBuild }()
+
+	var hasDeadline bool
+	var remaining time.Duration
+	buildUnrarCommand = func(ctx context.Context, name string, args ...string) (*exec.Cmd, error) {
+		var dl time.Time
+		dl, hasDeadline = ctx.Deadline()
+		remaining = time.Until(dl)
+		cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=TestHelperProcess_UnrarSuccess")
+		cmd.Env = append(os.Environ(), "GO_WANT_HELPER_PROCESS=1")
+		return cmd, nil
+	}
+
+	if _, err := inspectViaUnrar(context.Background(), "dummy.rar", 5); err != nil {
+		t.Fatalf("inspectViaUnrar error: %v", err)
+	}
+	if !hasDeadline {
+		t.Fatal("buildUnrarCommand received a context without a deadline")
+	}
+	if remaining <= 0 || remaining > unrarInspectTimeout {
+		t.Errorf("remaining deadline = %v, want in (0, %v]", remaining, unrarInspectTimeout)
+	}
+}
+
+func TestInspectViaUnrar_BuildCommandError(t *testing.T) {
+	oldBuild := buildUnrarCommand
+	defer func() { buildUnrarCommand = oldBuild }()
+
+	boom := errors.New("boom")
+	buildUnrarCommand = func(ctx context.Context, name string, args ...string) (*exec.Cmd, error) {
+		return nil, boom
+	}
+
+	_, err := inspectViaUnrar(t.Context(), "dummy.rar", 3)
+	if !errors.Is(err, boom) {
+		t.Fatalf("err = %v, want errors.Is(boom)", err)
+	}
+}
+
+func TestInspectViaUnrar_CancelsHangingProcessGroup(t *testing.T) {
+	oldBuild := buildUnrarCommand
+	defer func() { buildUnrarCommand = oldBuild }()
+
+	readyR, readyW, err := os.Pipe()
+	if err != nil {
+		t.Fatalf("os.Pipe ready: %v", err)
+	}
+	defer readyR.Close() //nolint:errcheck
+	holdR, holdW, err := os.Pipe()
+	if err != nil {
+		_ = readyW.Close()
+		t.Fatalf("os.Pipe hold: %v", err)
+	}
+	defer holdR.Close() //nolint:errcheck
+
+	var closePipesOnce sync.Once
+	closePipes := func() {
+		closePipesOnce.Do(func() {
+			_ = readyW.Close()
+			_ = holdW.Close()
+		})
+	}
+
+	buildUnrarCommand = func(ctx context.Context, name string, args ...string) (*exec.Cmd, error) {
+		cmd, berr := oldBuild(ctx, os.Args[0], "-test.run=TestHelperProcess_UnrarHang")
+		if berr != nil {
+			return nil, berr
+		}
+		cmd.Env = append(os.Environ(), "GO_WANT_HELPER_PROCESS=1")
+		cmd.ExtraFiles = []*os.File{readyW, holdW}
+		return cmd, nil
+	}
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+
+	data := append([]byte{}, rar3Sig...)
+	data = append(data, bytes.Repeat([]byte{0xFF}, 64)...)
+	rarPath := writeTemp(t, "corrupt3.rar", data)
+
+	type result struct {
+		err error
+	}
+	doneCh := make(chan result, 1)
+	finished := make(chan struct{})
+	var grandchildPID atomic.Int64
+
+	t.Cleanup(func() {
+		cancel()
+		if pid := grandchildPID.Load(); pid > 0 {
+			_ = syscall.Kill(int(pid), syscall.SIGKILL)
+		}
+		<-finished
+		closePipes()
+	})
+
+	go func() {
+		defer close(finished)
+		_, ierr := Inspect(ctx, rarPath)
+		doneCh <- result{err: ierr}
+	}()
+
+	line, rerr := bufio.NewReader(readyR).ReadString('\n')
+	if rerr != nil {
+		t.Fatalf("ReadString ready: %v", rerr)
+	}
+	pid, perr := strconv.Atoi(strings.TrimSpace(line))
+	if perr != nil || pid <= 0 {
+		t.Fatalf("invalid grandchild PID %q: %v", line, perr)
+	}
+	grandchildPID.Store(int64(pid))
+
+	cancel()
+
+	select {
+	case res := <-doneCh:
+		if !errors.Is(res.err, context.Canceled) {
+			t.Fatalf("Inspect err = %v, want context.Canceled", res.err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("Inspect did not return promptly after context cancellation")
+	}
+
+	<-finished
+	closePipes()
+
+	eofCh := make(chan error, 1)
+	go func() {
+		_, err := io.ReadAll(holdR)
+		eofCh <- err
+	}()
+	select {
+	case <-eofCh:
+	case <-time.After(500 * time.Millisecond):
+		t.Fatalf("grandchild process %d still holding pipe open after context cancellation", pid)
+	}
+}
+
+func TestInspectViaUnrar_TimeoutReturnsDeadlineExceededEvenWithPasswordOutput(t *testing.T) {
+	oldBuild := buildUnrarCommand
+	oldTimeout := unrarInspectTimeout
+	unrarInspectTimeout = 200 * time.Millisecond
+	defer func() {
+		buildUnrarCommand = oldBuild
+		unrarInspectTimeout = oldTimeout
+	}()
+
+	readyR, readyW, err := os.Pipe()
+	if err != nil {
+		t.Fatalf("os.Pipe ready: %v", err)
+	}
+	defer readyR.Close() //nolint:errcheck
+	holdR, holdW, err := os.Pipe()
+	if err != nil {
+		_ = readyW.Close()
+		t.Fatalf("os.Pipe hold: %v", err)
+	}
+	defer holdR.Close() //nolint:errcheck
+
+	var closePipesOnce sync.Once
+	closePipes := func() {
+		closePipesOnce.Do(func() {
+			_ = readyW.Close()
+			_ = holdW.Close()
+		})
+	}
+
+	buildUnrarCommand = func(ctx context.Context, name string, args ...string) (*exec.Cmd, error) {
+		cmd, berr := oldBuild(ctx, os.Args[0], "-test.run=TestHelperProcess_UnrarHang")
+		if berr != nil {
+			return nil, berr
+		}
+		cmd.Env = append(os.Environ(), "GO_WANT_HELPER_PROCESS=1", "GO_UNRAR_PRINT_PASSWORD=1")
+		cmd.ExtraFiles = []*os.File{readyW, holdW}
+		return cmd, nil
+	}
+
+	var grandchildPID atomic.Int64
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+
+	type result struct {
+		info Info
+		err  error
+	}
+	doneCh := make(chan result, 1)
+	finished := make(chan struct{})
+
+	t.Cleanup(func() {
+		cancel()
+		if pid := grandchildPID.Load(); pid > 0 {
+			_ = syscall.Kill(int(pid), syscall.SIGKILL)
+		}
+		<-finished
+		closePipes()
+	})
+
+	go func() {
+		defer close(finished)
+		info, ierr := inspectViaUnrar(ctx, "dummy.rar", 3)
+		doneCh <- result{info: info, err: ierr}
+	}()
+
+	// Bound the readiness read so a child dying before writing cannot hang the package.
+	_ = readyR.SetReadDeadline(time.Now().Add(5 * time.Second))
+	line, rerr := bufio.NewReader(readyR).ReadString('\n')
+	if rerr != nil {
+		t.Fatalf("ReadString ready: %v", rerr)
+	}
+	pid, perr := strconv.Atoi(strings.TrimSpace(line))
+	if perr != nil || pid <= 0 {
+		t.Fatalf("invalid grandchild PID %q: %v", line, perr)
+	}
+	grandchildPID.Store(int64(pid))
+
+	// Keep parent ctx live so only unrarInspectTimeout fires.
+	select {
+	case res := <-doneCh:
+		if !errors.Is(res.err, context.DeadlineExceeded) {
+			t.Fatalf("inspectViaUnrar err = %v, want context.DeadlineExceeded", res.err)
+		}
+		if res.info.HeaderEncrypted {
+			t.Fatal("HeaderEncrypted = true on timed-out process; want false")
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("inspectViaUnrar did not return after internal timeout")
+	}
+
+	<-finished
+	closePipes()
+	_, _ = io.ReadAll(holdR)
+}
+
+func TestHelperProcess_UnrarHang(t *testing.T) {
+	if os.Getenv("GO_WANT_HELPER_PROCESS") != "1" {
+		return
+	}
+	if os.Getenv("GO_UNRAR_PRINT_PASSWORD") == "1" {
+		_, _ = os.Stdout.WriteString("Incorrect password\n")
+	}
+	holdW := os.NewFile(4, "holdW")
+	cmd := exec.Command("sleep", "30")
+	cmd.ExtraFiles = []*os.File{holdW}
+	if err := cmd.Start(); err != nil {
+		os.Exit(2)
+	}
+	readyW := os.NewFile(3, "readyW")
+	_, _ = readyW.WriteString(strconv.Itoa(cmd.Process.Pid) + "\n")
+	_ = readyW.Close()
+	_ = holdW.Close()
+	_ = cmd.Wait()
+	os.Exit(1)
 }
 
 func TestHelperProcess_UnrarPasswordError(t *testing.T) {

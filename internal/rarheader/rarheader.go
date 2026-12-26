@@ -10,6 +10,7 @@ package rarheader
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -17,6 +18,7 @@ import (
 	"os/exec"
 	"path"
 	"strings"
+	"time"
 
 	"github.com/hobeone/rarengine"
 
@@ -34,7 +36,11 @@ var (
 // ErrNotRAR is returned when a file does not start with a valid RAR signature.
 var ErrNotRAR = errors.New("rarheader: not a RAR archive")
 
-var execCommand = exec.Command
+var unrarInspectTimeout = 30 * time.Second
+
+var buildUnrarCommand = func(ctx context.Context, name string, args ...string) (*exec.Cmd, error) {
+	return cmdutil.BuildCommand(ctx, cmdutil.CmdConfig{}, name, args...)
+}
 
 // Info holds metadata extracted from a RAR archive's headers.
 type Info struct {
@@ -97,7 +103,12 @@ func Version(p string) (int, error) {
 //
 // Returns ErrNotRAR if the file is not a valid RAR archive.
 // For encrypted-header archives, returns partial Info with HeaderEncrypted=true.
-func Inspect(p string) (Info, error) {
+// If rarengine cannot list the archive, Inspect falls back to `unrar vt`,
+// bounded by ctx and unrarInspectTimeout.
+func Inspect(ctx context.Context, p string) (Info, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	ver, err := readMagic(p)
 	if err != nil {
 		return Info{}, err
@@ -110,7 +121,7 @@ func Inspect(p string) (Info, error) {
 	// block, a corrupt block -- falls back to unrar vt. When that fails too,
 	// both errors are returned: with no unrar installed, the engine's is the
 	// one that says what is wrong with the archive.
-	info, err = inspectViaUnrar(p, ver)
+	info, err = inspectViaUnrar(ctx, p, ver)
 	if err != nil {
 		return info, errors.Join(nativeErr, err)
 	}
@@ -232,27 +243,40 @@ func RecoverVolumeExtension(p string) (volumeIndex int, multiVolume bool, err er
 	return rarengine.VolumeNumber(f)
 }
 
-func inspectViaUnrar(p string, ver int) (Info, error) {
+func inspectViaUnrar(ctx context.Context, p string, ver int) (Info, error) {
 	var info Info
 	info.Version = ver
 
+	if ctx.Err() != nil {
+		return info, ctx.Err()
+	}
+
+	runCtx, cancel := context.WithTimeout(ctx, unrarInspectTimeout)
+	defer cancel()
+
 	//nolint:gosec // p is trusted input from internal caller
-	cmd := execCommand("unrar", "vt", "-p-", p)
+	cmd, err := buildUnrarCommand(runCtx, "unrar", "vt", "-p-", p)
+	if err != nil {
+		return info, fmt.Errorf("rarheader: build unrar command: %w", err)
+	}
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 
-	err := cmd.Run()
+	runErr := cmd.Run()
 	output := stdout.String()
 	stderrStr := stderr.String()
 
-	if err != nil {
-		if isPasswordError(err, output, stderrStr) {
+	if runErr != nil {
+		if runCtx.Err() != nil {
+			return info, fmt.Errorf("rarheader: unrar vt: %w", runCtx.Err())
+		}
+		if isPasswordError(runErr, output, stderrStr) {
 			info.HeaderEncrypted = true
 			info.Encrypted = true
 			return info, nil
 		}
-		return info, fmt.Errorf("rarheader: unrar vt failed: %w (stderr: %q)", err, stderrStr)
+		return info, fmt.Errorf("rarheader: unrar vt failed: %w (stderr: %q)", runErr, stderrStr)
 	}
 
 	info.Filenames, info.Encrypted = parseUnrarVtOutput(output)

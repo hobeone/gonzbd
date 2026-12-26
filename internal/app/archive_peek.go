@@ -20,7 +20,7 @@ import (
 // RAR names come from rarheader.InspectNative, the pure-Go route, which guards
 // the engine against panics itself. A volume the engine cannot list, such as
 // a header-encrypted one, is an error and is skipped: rarheader.Inspect would
-// fall back to forking `unrar vt`, which has no timeout and would run on the
+// fall back to `unrar vt`, which forks an external unrar process on the
 // single completion goroutine. The par2 parse is guarded by
 // cmdutil.SafeEngineRun. RAR members are returned as declared. The names a
 // par2 file declares are returned except those unpack.Classify recognises as
