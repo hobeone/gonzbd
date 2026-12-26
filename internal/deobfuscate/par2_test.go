@@ -406,10 +406,10 @@ func TestDeobfuscateHelpersAndExcluding(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "archive.rar"), rarBytes, 0o600); err != nil {
 		t.Fatalf("WriteFile archive.rar: %v", err)
 	}
-	if got := extractRARUsefulName(root, dir, log, nil); got != "sample" {
+	if got := extractRARUsefulName(t.Context(), root, dir, log, nil); got != "sample" {
 		t.Errorf("extractRARUsefulName without exclusion = %q, want sample", got)
 	}
-	if got := extractRARUsefulName(root, dir, log, map[string]struct{}{"archive.rar": {}}); got != "" {
+	if got := extractRARUsefulName(t.Context(), root, dir, log, map[string]struct{}{"archive.rar": {}}); got != "" {
 		t.Errorf("extractRARUsefulName with archive.rar excluded = %q, want empty", got)
 	}
 

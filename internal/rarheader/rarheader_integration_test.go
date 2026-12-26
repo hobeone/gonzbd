@@ -30,7 +30,7 @@ func TestInspect_RAR3Fixtures(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.file, func(t *testing.T) {
-			info, err := Inspect(tt.file)
+			info, err := Inspect(t.Context(), tt.file)
 			if err != nil {
 				t.Fatalf("Inspect(%s) error: %v", tt.file, err)
 			}

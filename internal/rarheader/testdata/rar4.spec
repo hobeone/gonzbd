@@ -16,7 +16,7 @@ file internal/rarheader/rarheader.go
 [an engine failure no longer falls back]
 file internal/rarheader/rarheader.go
 --- anchor
-	info, err = inspectViaUnrar(p, ver)
+	info, err = inspectViaUnrar(ctx, p, ver)
 --- replace
 	info, err = Info{Version: ver}, ErrNotRAR
 --- end

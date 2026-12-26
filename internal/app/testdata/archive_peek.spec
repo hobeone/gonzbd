@@ -219,7 +219,7 @@ file internal/app/archive_peek.go
 --- anchor
 		info, err := rarheader.InspectNative(path)
 --- replace
-		info, err := rarheader.Inspect(path)
+		info, err := rarheader.Inspect(nil, path)
 --- end
 
 [the par2 exemption is the substring test again, so evil.par2.exe is skipped]

@@ -304,7 +304,10 @@ func Excluding(ctx context.Context, log *slog.Logger, dir, usefulName string, op
 	}
 
 	// Phase 2: Attempt RAR-header-based deobfuscation.
-	rarName := extractRARUsefulName(root, dir, log, exclude)
+	rarName := extractRARUsefulName(ctx, root, dir, log, exclude)
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	if rarName != "" {
 		log.Info("deobfuscate: RAR headers suggest useful name", "name", rarName)
 		usefulName = rarName
@@ -626,7 +629,7 @@ func SubtitlesExcluding(log *slog.Logger, dir string, exclude map[string]struct{
 // extension) and inspects their headers to extract internal filenames. Returns
 // the stem of the most common internal filename, or "" if no useful name can
 // be determined.
-func extractRARUsefulName(root *os.Root, dir string, log *slog.Logger, exclude map[string]struct{}) string {
+func extractRARUsefulName(ctx context.Context, root *os.Root, dir string, log *slog.Logger, exclude map[string]struct{}) string {
 	if log == nil {
 		log = slog.Default().With("component", "deobfuscate")
 	}
@@ -661,9 +664,12 @@ func extractRARUsefulName(root *os.Root, dir string, log *slog.Logger, exclude m
 			continue
 		}
 
-		info, err := rarheader.Inspect(path)
+		info, err := rarheader.Inspect(ctx, path)
 		if err != nil {
 			log.Debug("deobfuscate: RAR inspect failed", "path", path, "err", err)
+			if ctx.Err() != nil {
+				return ""
+			}
 			continue
 		}
 
