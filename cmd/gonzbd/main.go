@@ -604,6 +604,16 @@ func newServers(cfg *config.Config, httpHandler, httpsHandler http.Handler, log 
 	return httpSrv, httpsSrv
 }
 
+// newWebHandler builds the web UI handler wired to config.RequestScheme using
+// live config settings.
+func newWebHandler(cfg *config.Config, sessionKey func() string, trustedFn func(*http.Request) bool) (http.Handler, error) {
+	schemeFn := func(r *http.Request) string {
+		gen := cfg.GetGeneral()
+		return config.RequestScheme(r, gen.TrustedRanges(), gen.VerifyXFFHeader, gen.TrustedForwardHeader)
+	}
+	return web.Handler(sessionKey, trustedFn, schemeFn)
+}
+
 // composeRouter produces the outer HTTP handler that routes /api requests
 // to the API server, /debug/ to profiling/telemetry handlers (gated to
 // trusted callers only — SEC-4), and everything else to the web UI handler.
@@ -613,14 +623,6 @@ func newServers(cfg *config.Config, httpHandler, httpsHandler http.Handler, log 
 // handler and /debug/ have no logging of their own, so each is wrapped
 // individually in requestLoggingMiddleware — wrapping the whole mux after
 // composition would double-log every /api request.
-func newWebHandler(cfg *config.Config, sessionKey func() string, trustedFn func(*http.Request) bool) (http.Handler, error) {
-	schemeFn := func(r *http.Request) string {
-		gen := cfg.GetGeneral()
-		return config.RequestScheme(r, gen.TrustedRanges(), gen.VerifyXFFHeader, gen.TrustedForwardHeader)
-	}
-	return web.Handler(sessionKey, trustedFn, schemeFn)
-}
-
 func composeRouter(apiSrv *api.Server, webHandler http.Handler, isHTTPS bool, scriptHashes []string, trustedFn func(*http.Request) bool, log *slog.Logger) http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("/api", apiSrv.Handler())

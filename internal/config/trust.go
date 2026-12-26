@@ -246,9 +246,9 @@ func headerHasHTTPS(h http.Header, name string) bool {
 // the request originates from a trusted source (per IsTrustedRequest), it
 // inspects X-Forwarded-Proto, X-Forwarded-Scheme, and Forwarded (RFC 7239
 // proto=), returning "https" if any comma-separated element across all lines
-// of those headers (read via Header.Values and trimmed of whitespace, matching
-// forwardedProtos / joinedValues) equals "https" (case-insensitive).
-// Otherwise returns "http".
+// of X-Forwarded-Proto or X-Forwarded-Scheme (trimmed of whitespace) equals
+// "https" (case-insensitive), or if any Forwarded proto= value equals "https"
+// (case-insensitive). Otherwise returns "http".
 func RequestScheme(r *http.Request, ranges []netip.Prefix, verifyXFF bool, forwardHeader TrustedForwardHeader) string {
 	if r.TLS != nil {
 		return "https"
