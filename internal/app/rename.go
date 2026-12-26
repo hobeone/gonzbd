@@ -10,6 +10,7 @@ import (
 	"github.com/hobeone/gonzbd/internal/config"
 	"github.com/hobeone/gonzbd/internal/dispatch"
 	"github.com/hobeone/gonzbd/internal/fsutil"
+	"github.com/hobeone/gonzbd/internal/postproc"
 )
 
 // ErrInvalidJobName reports a rename refused because the requested name,
@@ -17,11 +18,12 @@ import (
 var ErrInvalidJobName = errors.New("invalid job name")
 
 // jobNameTaken reports whether name is unavailable as a job's directory
-// name: another queued job has it, or something exists at that name in the
-// download directory, the complete directory, or a category directory under
-// it. AddJob and RenameJob both pass it to uniqueName. It does not see a name
-// a retry has reserved (Dispatcher.ReserveName), which is held in the registry
-// before anything is on disk; claimJobName absorbs the registry's refusal.
+// name: another queued job has it, or something exists at that name (or at
+// _FAILED_<name> in the download directory) in the download directory, the
+// complete directory, or a category directory under it. AddJob and RenameJob
+// both pass it to uniqueName. It does not see a name a retry has reserved
+// (Dispatcher.ReserveName), which is held in the registry before anything is on
+// disk; claimJobName absorbs the registry's refusal.
 func (app *Application) jobNameTaken(snap *config.Config, name string) bool {
 	if app.queuedName(name) {
 		return true
@@ -33,6 +35,9 @@ func (app *Application) jobNameTaken(snap *config.Config, name string) bool {
 	// MkdirAll that follows would then resolve the link rather than make the
 	// directory we chose.
 	if _, err := os.Lstat(filepath.Join(gen.DownloadDir, name)); err == nil {
+		return true
+	}
+	if _, err := os.Lstat(postproc.FailedDir(filepath.Join(gen.DownloadDir, name))); err == nil {
 		return true
 	}
 	if _, err := os.Lstat(filepath.Join(gen.CompleteDir, name)); err == nil {
