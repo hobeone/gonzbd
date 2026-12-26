@@ -27,6 +27,13 @@ func TestIsRecoveryVolume(t *testing.T) {
 		{"movie.vol000+100.par2", true},
 		// In the - form the second number is a volume number, not a block count.
 		{"movie.vol00-00.par2", true},
+		// Single-number "-" volumes (".vol-NN.par2") have no base block prefix.
+		{"movie.vol-01.par2", true},
+		{"movie.vol-00.par2", true},
+		{"movie.VOL-12.PAR2", true},
+		{`[2/10] - "movie.vol-01.par2" yEnc (1/5)`, true},
+		{"movie.vol+01.par2", false},
+		{"movie.vol-01.par2.1", false},
 		// An out-of-range count is still a volume, with no usable count.
 		{"movie.vol00+70000.par2", true},
 	}
@@ -52,6 +59,9 @@ func TestRecoveryVolumeBlocks(t *testing.T) {
 		{`[3/12] - "movie.vol31+32.par2" yEnc (1/97)`, 32, true},
 		// The - form names a volume number, not a block count.
 		{"movie.vol03-07.par2", 0, false},
+		{"movie.vol-01.par2", 0, false},
+		{"movie.vol-00.par2", 0, false},
+		{"movie.vol+01.par2", 0, false},
 		// PAR2 recovery exponents are 16-bit, so a larger count is untrusted.
 		{"movie.vol00+65535.par2", 65535, true},
 		{"movie.vol00+65536.par2", 0, false},
@@ -69,5 +79,36 @@ func TestRecoveryVolumeBlocks(t *testing.T) {
 				t.Errorf("RecoveryVolumeBlocks(%q) = (%d, %v), want (%d, %v)", tt.name, blocks, ok, tt.blocks, tt.ok)
 			}
 		})
+	}
+}
+
+func TestNewFileTable_VolDashIndexNotRecoveryVolume(t *testing.T) {
+	t.Parallel()
+
+	specs := []FileSpec{
+		{Subject: `[1/4] - "Manga.Vol-01.par2" yEnc (1/1)`, Bytes: 100, ArticleCount: 1},
+		{Subject: `[2/4] - "Manga.Vol-01.vol00+01.par2" yEnc (1/2)`, Bytes: 200, ArticleCount: 2},
+		{Subject: `[3/4] - "Manga.Vol-02.par2" yEnc (1/1)`, Bytes: 150, ArticleCount: 1},
+		{Subject: `[4/4] - "Manga.Vol-02.vol00+01.par2" yEnc (1/3)`, Bytes: 300, ArticleCount: 3},
+	}
+	ft := NewFileTable(specs)
+
+	if ft.IsPar2Recovery(0) {
+		t.Errorf("Manga.Vol-01.par2 classified as recovery volume, want index")
+	}
+	if !ft.IsPar2Recovery(1) {
+		t.Errorf("Manga.Vol-01.vol00+01.par2 classified as index, want recovery volume")
+	}
+	if ft.IsPar2Recovery(2) {
+		t.Errorf("Manga.Vol-02.par2 classified as recovery volume, want index")
+	}
+	if !ft.IsPar2Recovery(3) {
+		t.Errorf("Manga.Vol-02.vol00+01.par2 classified as index, want recovery volume")
+	}
+	if got := ft.RecoveryFiles(); got != 2 {
+		t.Errorf("RecoveryFiles = %d, want 2", got)
+	}
+	if got := ft.RecoveryBytes(); got != 500 {
+		t.Errorf("RecoveryBytes = %d, want 500", got)
 	}
 }
