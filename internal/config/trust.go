@@ -221,10 +221,50 @@ func parseForwardedFor(v string) (hops []string, ok bool) {
 	return hops, len(hops) > 0
 }
 
-// ForwardedProtos returns the proto= value of each element of the Forwarded
+// forwardedProtos returns the proto= value of each element of the Forwarded
 // header in h that has one, every line of it included, in order.
-func ForwardedProtos(h http.Header) []string {
+func forwardedProtos(h http.Header) []string {
 	return forwardedParams(joinedValues(h, "Forwarded"), "proto")
+}
+
+// headerHasHTTPS reports whether any comma-separated value across all lines
+// of header name in h equals "https" (case-insensitive, trimmed). Reading
+// h.Values rather than h.Get ensures a leading header line does not shadow
+// subsequent lines.
+func headerHasHTTPS(h http.Header, name string) bool {
+	for _, line := range h.Values(name) {
+		for part := range strings.SplitSeq(line, ",") {
+			if strings.EqualFold(strings.TrimSpace(part), "https") {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// RequestScheme returns "https" if r uses TLS directly. If r.TLS is nil and
+// the request originates from a trusted source (per IsTrustedRequest), it
+// inspects X-Forwarded-Proto, X-Forwarded-Scheme, and Forwarded (RFC 7239
+// proto=), returning "https" if any comma-separated element across all lines
+// of X-Forwarded-Proto or X-Forwarded-Scheme (trimmed of whitespace) equals
+// "https" (case-insensitive), or if any Forwarded proto= value equals "https"
+// (case-insensitive). Otherwise returns "http".
+func RequestScheme(r *http.Request, ranges []netip.Prefix, verifyXFF bool, forwardHeader TrustedForwardHeader) string {
+	if r.TLS != nil {
+		return "https"
+	}
+	if trusted, _ := IsTrustedRequest(r, ranges, verifyXFF, forwardHeader); trusted {
+		if headerHasHTTPS(r.Header, "X-Forwarded-Proto") ||
+			headerHasHTTPS(r.Header, "X-Forwarded-Scheme") {
+			return "https"
+		}
+		for _, proto := range forwardedProtos(r.Header) {
+			if strings.EqualFold(proto, "https") {
+				return "https"
+			}
+		}
+	}
+	return "http"
 }
 
 // forwardedParams returns, for each comma-separated element of an RFC 7239

@@ -1,5 +1,5 @@
 pkg ./internal/config/
-run ^(TestIsTrustedRequest|TestForwardedProtos|TestForwardedParams|TestParseForwardedFor)$
+run ^(TestIsTrustedRequest|TestForwardedProtos|TestForwardedParams|TestParseForwardedFor|TestRequestScheme)$
 
 [X-Forwarded-For read from its first line only]
 file internal/config/trust.go
@@ -25,7 +25,7 @@ file internal/config/trust.go
 		XRealIP:       h.Get("X-Real-IP"),
 --- end
 
-[ForwardedProtos reads the first Forwarded line only]
+[forwardedProtos reads the first Forwarded line only]
 file internal/config/trust.go
 --- anchor
 	return forwardedParams(joinedValues(h, "Forwarded"), "proto")
@@ -48,4 +48,28 @@ file internal/config/trust.go
 			break
 --- replace
 			vals = append(vals, val)
+--- end
+
+[headerHasHTTPS reads first header line only]
+file internal/config/trust.go
+--- anchor
+	for _, line := range h.Values(name) {
+--- replace
+	for _, line := range []string{h.Get(name)} {
+--- end
+
+[headerHasHTTPS ignores comma-separated elements]
+file internal/config/trust.go
+--- anchor
+		for part := range strings.SplitSeq(line, ",") {
+--- replace
+		for part := range strings.SplitSeq(line, "|") {
+--- end
+
+[RequestScheme reads proto= from the first Forwarded line only]
+file internal/config/trust.go
+--- anchor
+		for _, proto := range forwardedProtos(r.Header) {
+--- replace
+		for _, proto := range forwardedProtos(http.Header{"Forwarded": {r.Header.Get("Forwarded")}}) {
 --- end

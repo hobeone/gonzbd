@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"path"
 	"strings"
+
+	"github.com/hobeone/gonzbd/internal/config"
 )
 
 // NewSPAHandler returns an http.Handler that serves a Vite-built SPA.
@@ -32,15 +34,24 @@ import (
 // obtain admin simply by requesting "/". The API auth middleware enforces
 // the same trust gate when accepting the cookie, so a leaked cookie cannot
 // be replayed from an untrusted address either.
-func NewSPAHandler(dist fs.FS, apiKeyFn func() string, trustedFn func(*http.Request) bool) http.Handler {
+// schemeFn derives the effective request scheme ("https" or "http") for
+// setting the Secure flag on the session cookie. When nil, it defaults to
+// config.RequestScheme(req, nil, false, "") (loopback-only trust).
+func NewSPAHandler(dist fs.FS, apiKeyFn func() string, trustedFn func(*http.Request) bool, schemeFn func(*http.Request) string) http.Handler {
 	fileServer := http.FileServerFS(dist)
+	scheme := schemeFn
+	if scheme == nil {
+		scheme = func(req *http.Request) string {
+			return config.RequestScheme(req, nil, false, "")
+		}
+	}
 
 	setAPIKeyCookie := func(w http.ResponseWriter, req *http.Request) {
 		if trustedFn != nil && !trustedFn(req) {
 			return
 		}
-		secure := req.TLS != nil || strings.EqualFold(req.Header.Get("X-Forwarded-Proto"), "https")
-		http.SetCookie(w, &http.Cookie{ //nolint:gosec // Secure is set dynamically based on TLS, HttpOnly is true.
+		secure := scheme(req) == "https"
+		http.SetCookie(w, &http.Cookie{ //nolint:gosec // Secure is set dynamically via config.RequestScheme, HttpOnly is true.
 			Name:     "gonzbd_apikey",
 			Value:    apiKeyFn(),
 			Path:     "/",

@@ -12,7 +12,7 @@ import (
 func TestHandler(t *testing.T) {
 	// Handler() should not panic if ui/dist is correctly populated.
 	// In a real build environment, this is guaranteed by the build script.
-	handler, err := Handler(func() string { return "test-api-key" }, alwaysTrusted)
+	handler, err := Handler(func() string { return "test-api-key" }, alwaysTrusted, nil)
 	if err != nil {
 		t.Fatalf("Handler() returned error: %v", err)
 	}
@@ -41,7 +41,7 @@ func (failingSubFS) Sub(string) (fs.FS, error) { return nil, errSub }
 
 func TestHandlerFrom_ReturnsSubError(t *testing.T) {
 	t.Parallel()
-	handler, err := handlerFrom(failingSubFS{}, func() string { return "k" }, alwaysTrusted)
+	handler, err := handlerFrom(failingSubFS{}, func() string { return "k" }, alwaysTrusted, nil)
 	if !errors.Is(err, errSub) {
 		t.Fatalf("handlerFrom() error = %v, want wrapping %v", err, errSub)
 	}
