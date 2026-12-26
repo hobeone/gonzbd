@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/svelte';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import type { ConfigResponse } from '#lib/types.js';
+import { makeConfigResponse } from '#lib/stores/testing/fixtures.js';
 import SettingsDialog from './SettingsDialog.svelte';
 
 // Mock all config section components to avoid deep render trees.
@@ -56,15 +56,13 @@ describe('SettingsDialog', () => {
 
 	it('loads config and remaps misc to general', async () => {
 		// Return a config with "misc" (as the API does) instead of "general".
-		const mockConfig = {
-			status: true,
+		const mockConfig = makeConfigResponse({
 			config: {
 				misc: { host: '0.0.0.0', port: 4289 },
-				downloads: {},
 				servers: []
 			}
-		};
-		vi.mocked(fetchConfig).mockResolvedValue(mockConfig as unknown as ConfigResponse);
+		});
+		vi.mocked(fetchConfig).mockResolvedValue(mockConfig);
 
 		render(SettingsDialog, { props: { open: true } });
 

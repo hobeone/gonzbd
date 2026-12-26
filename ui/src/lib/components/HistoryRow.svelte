@@ -1,17 +1,56 @@
 <script lang="ts">
 	import type { HistorySlot } from '#lib/types.js';
+	import Modal from '#lib/components/ui/Modal.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
+	import { fetchHistoryScriptLog } from '#lib/api.js';
 	import { retryHistoryJob } from '#lib/stores/history.svelte.js';
 	import { showToast } from '#lib/stores/warnings.svelte.js';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
+	import Loader2 from '@lucide/svelte/icons/loader-2';
 	import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
 	import ShieldOff from '@lucide/svelte/icons/shield-off';
+	import Terminal from '@lucide/svelte/icons/terminal';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 
 	let { slot, onremove }: { slot: HistorySlot; onremove: () => void } = $props();
 
 	let acting = $state(false);
+	let showScriptLog = $state(false);
+	let scriptLog = $state('');
+	let scriptLogLoading = $state(false);
+	let scriptLogError = $state('');
+
+	let nzoId = $derived(slot.nzo_id);
+
+	let hasScript = $derived(
+		Boolean(slot.script_line) || (Boolean(slot.script) && slot.script.toLowerCase() !== 'none')
+	);
+
+	$effect(() => {
+		if (!showScriptLog) return;
+		const id = nzoId;
+		let cancelled = false;
+		scriptLog = '';
+		scriptLogError = '';
+		scriptLogLoading = true;
+		fetchHistoryScriptLog(id)
+			.then((res) => {
+				if (cancelled) return;
+				scriptLog = res.script_log;
+			})
+			.catch((e) => {
+				if (cancelled) return;
+				scriptLogError = e instanceof Error ? e.message : String(e);
+			})
+			.finally(() => {
+				if (cancelled) return;
+				scriptLogLoading = false;
+			});
+		return () => {
+			cancelled = true;
+		};
+	});
 
 	function statusVariant(): 'default' | 'destructive' | 'outline' {
 		if (slot.status === 'Completed') return 'default';
@@ -132,6 +171,22 @@
 	>
 	<td class="px-5 py-3.5">
 		<div class="flex gap-1 justify-end">
+			{#if slot.script_line !== ''}
+				<Button
+					variant="ghost"
+					size="icon-xs"
+					onclick={(e) => {
+						e.stopPropagation();
+						showScriptLog = true;
+					}}
+					disabled={acting}
+					class="rounded-full text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+					title="Script Output Log"
+					aria-label="Script Output Log"
+				>
+					<Terminal class="size-3.5" />
+				</Button>
+			{/if}
 			{#if slot.status === 'Failed'}
 				<Button
 					variant="ghost"
@@ -175,6 +230,49 @@
 			>
 				<Trash2 class="size-3.5" />
 			</Button>
+		</div>
+		<!-- svelte-ignore a11y_no_static_element_interactions a11y_click_events_have_key_events -->
+		<div
+			onclick={(e: MouseEvent) => e.stopPropagation()}
+			onkeydown={(e: KeyboardEvent) => e.stopPropagation()}
+		>
+			<Modal bind:open={showScriptLog} ariaLabel="Script Output Log" class="w-full max-w-2xl p-6">
+				<div class="flex items-start justify-between gap-4">
+					<div class="min-w-0">
+						<h2 class="text-base font-semibold text-foreground">Script Output Log</h2>
+						<p class="mt-0.5 truncate text-xs text-muted-foreground" title={slot.name}>
+							{slot.name}
+						</p>
+					</div>
+					<Button
+						variant="outline"
+						size="sm"
+						class="rounded-xl border-border bg-card text-xs font-medium text-foreground hover:bg-muted"
+						onclick={() => (showScriptLog = false)}
+					>
+						Close
+					</Button>
+				</div>
+
+				{#if scriptLogLoading}
+					<div class="mt-4 flex items-center gap-2 text-xs text-muted-foreground">
+						<Loader2 class="size-4 animate-spin" />
+						<span>Loading script output...</span>
+					</div>
+				{:else if scriptLogError}
+					<div
+						class="mt-4 rounded-xl border border-destructive/30 bg-destructive/10 p-3 text-xs font-medium text-destructive"
+						role="alert"
+					>
+						{scriptLogError}
+					</div>
+				{:else if scriptLog}
+					<pre
+						class="mt-4 max-h-96 overflow-auto rounded-xl border border-border bg-muted/40 p-3 font-mono text-xs whitespace-pre-wrap break-words text-foreground">{scriptLog}</pre>
+				{:else}
+					<p class="mt-4 text-xs text-muted-foreground">No script output recorded.</p>
+				{/if}
+			</Modal>
 		</div>
 	</td>
 </tr>
@@ -276,6 +374,27 @@
 							{slot.meta || 'N/A'}
 						</div>
 					</div>
+					{#if hasScript}
+						<div>
+							<div class="text-[10px] font-bold uppercase tracking-wider text-primary">Script</div>
+							<div class="mt-1 space-y-1.5">
+								{#if slot.script && slot.script.toLowerCase() !== 'none'}
+									<div class="font-mono text-xs font-medium text-foreground">{slot.script}</div>
+								{/if}
+								{#if slot.script_line}
+									<div class="text-xs text-muted-foreground break-all">{slot.script_line}</div>
+								{/if}
+								<Button
+									variant="outline"
+									size="xs"
+									class="rounded-lg"
+									onclick={() => (showScriptLog = true)}
+								>
+									View Script Log
+								</Button>
+							</div>
+						</div>
+					{/if}
 				</div>
 			</div>
 

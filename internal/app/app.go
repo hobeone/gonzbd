@@ -1096,6 +1096,11 @@ func (app *Application) hasDownloadableJobs() bool {
 	return false
 }
 
+// ErrHistoryFilterMismatch is returned by RemoveHistoryJobIf when the fresh
+// history entry read under the transition lock no longer matches the caller's
+// predicate.
+var ErrHistoryFilterMismatch = errors.New("history entry no longer matches delete filter")
+
 // RemoveHistoryJob deletes a completed job from history. If deleteFiles is true,
 // the job's output directory is also removed.
 //
@@ -1103,6 +1108,18 @@ func (app *Application) hasDownloadableJobs() bool {
 // reads the entry only once it holds it: a retry that ran meanwhile has
 // requeued the job, and the entry this call would have acted on is gone.
 func (app *Application) RemoveHistoryJob(ctx context.Context, id string, deleteFiles bool) error {
+	return app.removeHistoryJob(ctx, id, deleteFiles, nil)
+}
+
+// RemoveHistoryJobIf behaves like RemoveHistoryJob, but only deletes the entry
+// if match returns true for the fresh row read under the transition lock. If
+// match returns false, it returns ErrHistoryFilterMismatch without touching
+// files or database state.
+func (app *Application) RemoveHistoryJobIf(ctx context.Context, id string, deleteFiles bool, match func(*history.Entry) bool) error {
+	return app.removeHistoryJob(ctx, id, deleteFiles, match)
+}
+
+func (app *Application) removeHistoryJob(ctx context.Context, id string, deleteFiles bool, match func(*history.Entry) bool) error {
 	if app.historyRepo == nil {
 		return errors.New("history repository not wired")
 	}
@@ -1114,6 +1131,9 @@ func (app *Application) RemoveHistoryJob(ctx context.Context, id string, deleteF
 	entry, err := app.historyRepo.Get(ctx, id)
 	if err != nil {
 		return fmt.Errorf("app: get history: %w", err)
+	}
+	if match != nil && !match(entry) {
+		return ErrHistoryFilterMismatch
 	}
 	if deleteFiles && entry.Path != "" {
 		gen := app.config.GetGeneral()

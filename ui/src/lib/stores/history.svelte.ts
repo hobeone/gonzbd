@@ -5,6 +5,8 @@ import { refreshQueue } from './queue.svelte';
 import { type WSEvent } from './websocket.svelte';
 import { reportFailure, reportSuccess } from './connection.svelte';
 
+export type CleanupScope = 'all' | 'failed' | 'completed';
+
 class HistoryStore extends BasePollStore {
 	#history = $state.raw<HistoryDetail | null>(null);
 	#showFailedOnly = $state(false);
@@ -70,13 +72,29 @@ class HistoryStore extends BasePollStore {
 		await this.poll();
 	}
 
-	async purge(deleteFiles: boolean) {
-		await postAction('history', {
+	async cleanup(
+		scope: CleanupScope,
+		olderThanDays: number | null,
+		deleteFiles: boolean
+	): Promise<{ deleted?: number; failed?: number }> {
+		const params: Record<string, string> = {
 			name: 'delete',
-			value: 'all',
+			value: scope,
 			delete_files: deleteFiles ? '1' : '0'
-		});
+		};
+		if (olderThanDays !== null && olderThanDays > 0) {
+			params.older_than_days = String(olderThanDays);
+		}
+		const res = (await postAction('history', params)) as {
+			deleted?: number;
+			failed?: number;
+		};
 		await this.poll();
+		return res ?? {};
+	}
+
+	async purge(deleteFiles: boolean) {
+		await this.cleanup('all', null, deleteFiles);
 	}
 
 	async retryJob(nzoId: string, allowUnwanted: boolean) {
@@ -113,6 +131,16 @@ export async function retryHistoryJob(id: string, allowUnwanted = false) {
 export async function deleteHistoryItem(nzoId: string, deleteFiles = false) {
 	await store.deleteItem(nzoId, deleteFiles);
 	await refreshQueue();
+}
+
+export async function cleanupHistory(
+	scope: CleanupScope,
+	olderThanDays: number | null,
+	deleteFiles: boolean
+): Promise<{ deleted?: number; failed?: number }> {
+	const res = await store.cleanup(scope, olderThanDays, deleteFiles);
+	await refreshQueue();
+	return res;
 }
 
 export async function purgeHistory(deleteFiles: boolean) {

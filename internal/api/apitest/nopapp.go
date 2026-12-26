@@ -165,6 +165,25 @@ func (n NopApp) RemoveHistoryJob(ctx context.Context, id string, deleteFiles boo
 	return nil
 }
 
+// RemoveHistoryJobIf checks match against the entry before deleting from the
+// wired repository.
+func (n NopApp) RemoveHistoryJobIf(ctx context.Context, id string, deleteFiles bool, match func(*history.Entry) bool) error {
+	if n.History != nil {
+		if match != nil {
+			entry, err := n.History.Get(ctx, id)
+			if err != nil {
+				return err
+			}
+			if !match(entry) {
+				return app.ErrHistoryFilterMismatch
+			}
+		}
+		_, err := n.History.Delete(ctx, id)
+		return err
+	}
+	return nil
+}
+
 // MarkHistoryCompleted forwards to the wired repository if present.
 func (n NopApp) MarkHistoryCompleted(ctx context.Context, id string) error {
 	if n.History != nil {

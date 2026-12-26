@@ -1,12 +1,13 @@
-import { render, screen, fireEvent } from '@testing-library/svelte';
+import { render, screen, fireEvent, within } from '@testing-library/svelte';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import type { HistoryDetail, HistorySlot } from '#lib/types.js';
+import { makeHistoryDetail, makeHistorySlot } from '#lib/stores/testing/fixtures.js';
 import HistoryTable from './HistoryTable.svelte';
 import {
 	getHistorySlots,
 	getHistory,
 	getHistoryError,
 	deleteHistoryItem,
+	cleanupHistory,
 	getHistoryFailedOnly,
 	setHistoryFailedOnly,
 	getHistorySearch,
@@ -19,6 +20,7 @@ vi.mock('#lib/stores/history.svelte.js', () => ({
 	getHistory: vi.fn(),
 	getHistoryError: vi.fn(),
 	deleteHistoryItem: vi.fn(),
+	cleanupHistory: vi.fn(),
 	getHistoryPage: vi.fn().mockReturnValue(0),
 	getHistoryLimit: vi.fn().mockReturnValue(10),
 	setHistoryPage: vi.fn(),
@@ -30,7 +32,7 @@ vi.mock('#lib/stores/history.svelte.js', () => ({
 
 describe('HistoryTable', () => {
 	const mockSlots = [
-		{
+		makeHistorySlot({
 			nzo_id: '456',
 			name: 'Failed.Job',
 			nzb_name: 'Failed.NZB',
@@ -42,13 +44,13 @@ describe('HistoryTable', () => {
 			bytes: 204800000,
 			path: '/tmp/failed',
 			fail_message: 'Too many articles failed'
-		}
+		})
 	];
 
 	beforeEach(() => {
 		vi.clearAllMocks();
-		vi.mocked(getHistorySlots).mockReturnValue(mockSlots as unknown as HistorySlot[]);
-		vi.mocked(getHistory).mockReturnValue({ noofslots: 1 } as unknown as HistoryDetail);
+		vi.mocked(getHistorySlots).mockReturnValue(mockSlots);
+		vi.mocked(getHistory).mockReturnValue(makeHistoryDetail({ noofslots: 1, slots: mockSlots }));
 		vi.mocked(getHistoryError).mockReturnValue(null);
 		vi.mocked(getHistorySearch).mockReturnValue('');
 		vi.mocked(getHistoryFailedOnly).mockReturnValue(false);
@@ -134,7 +136,7 @@ describe('HistoryTable', () => {
 
 	it('shows empty state when no history', () => {
 		vi.mocked(getHistorySlots).mockReturnValue([]);
-		vi.mocked(getHistory).mockReturnValue({ noofslots: 0 } as unknown as HistoryDetail);
+		vi.mocked(getHistory).mockReturnValue(makeHistoryDetail({ noofslots: 0 }));
 		render(HistoryTable);
 
 		expect(screen.getByText(/History is empty/i)).toBeInTheDocument();
@@ -145,5 +147,76 @@ describe('HistoryTable', () => {
 		render(HistoryTable);
 
 		expect(screen.getByText(/Database locked/)).toBeInTheDocument();
+	});
+
+	it('opens cleanup popup and submits scope, preset age, and deleteFiles', async () => {
+		vi.mocked(cleanupHistory).mockResolvedValue({ deleted: 0, failed: 0 });
+		render(HistoryTable);
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Clean Up' }));
+
+		const dialog = screen.getByRole('dialog', { name: 'Clean Up History' });
+		expect(within(dialog).getByRole('heading', { name: 'Clean Up History' })).toBeInTheDocument();
+
+		await fireEvent.click(within(dialog).getByRole('radio', { name: 'Failed only' }));
+		await fireEvent.change(within(dialog).getByLabelText('Age'), { target: { value: '30' } });
+		expect(within(dialog).getByLabelText('Also delete downloaded files from disk')).toBeChecked();
+		await fireEvent.click(within(dialog).getByRole('button', { name: 'Clean Up' }));
+
+		expect(cleanupHistory).toHaveBeenCalledWith('failed', 30, true);
+	});
+
+	it('validates custom age input and prevents submission on invalid values', async () => {
+		vi.mocked(cleanupHistory).mockResolvedValue({ deleted: 0, failed: 0 });
+		render(HistoryTable);
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Clean Up' }));
+
+		const dialog = screen.getByRole('dialog', { name: 'Clean Up History' });
+		await fireEvent.change(within(dialog).getByLabelText('Age'), { target: { value: 'custom' } });
+
+		const confirmBtn = within(dialog).getByRole('button', { name: 'Clean Up' });
+		expect(confirmBtn).toBeDisabled();
+		expect(within(dialog).getByRole('alert')).toBeInTheDocument();
+
+		const customInput = within(dialog).getByLabelText('Older than (days)');
+		for (const bad of ['0', '36501', '1.5', 'abc']) {
+			await fireEvent.input(customInput, { target: { value: bad } });
+			expect(confirmBtn).toBeDisabled();
+			expect(within(dialog).getByRole('alert')).toBeInTheDocument();
+		}
+
+		await fireEvent.input(customInput, { target: { value: '14' } });
+		expect(confirmBtn).not.toBeDisabled();
+		expect(within(dialog).queryByRole('alert')).toBeNull();
+
+		await fireEvent.click(within(dialog).getByRole('radio', { name: 'Completed only' }));
+		await fireEvent.click(confirmBtn);
+
+		expect(cleanupHistory).toHaveBeenCalledWith('completed', 14, false);
+	});
+
+	it('resets cleanup modal state on reopen and supports Any age', async () => {
+		vi.mocked(cleanupHistory).mockResolvedValue({ deleted: 0, failed: 0 });
+		render(HistoryTable);
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Clean Up' }));
+		let dialog = screen.getByRole('dialog', { name: 'Clean Up History' });
+		await fireEvent.click(within(dialog).getByRole('radio', { name: 'Failed only' }));
+		await fireEvent.change(within(dialog).getByLabelText('Age'), { target: { value: '90' } });
+		await fireEvent.click(within(dialog).getByLabelText('Also delete downloaded files from disk'));
+		await fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Clean Up' }));
+		dialog = screen.getByRole('dialog', { name: 'Clean Up History' });
+		expect(within(dialog).getByRole('radio', { name: 'All entries' })).toBeChecked();
+		expect(within(dialog).getByLabelText<HTMLSelectElement>('Age').value).toBe('any');
+		expect(
+			within(dialog).getByLabelText<HTMLInputElement>('Also delete downloaded files from disk')
+				.checked
+		).toBe(false);
+
+		await fireEvent.click(within(dialog).getByRole('button', { name: 'Clean Up' }));
+		expect(cleanupHistory).toHaveBeenCalledWith('all', null, false);
 	});
 });
