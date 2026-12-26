@@ -111,8 +111,8 @@ type PostProcConfig struct {
 	// volume set (no filename numbering clue at all, and no PAR2 protection
 	// covering the volumes) by reading volume sequencing directly from each
 	// file's RAR5 header, then renaming to canonical part-numbered names.
-	// A no-op whenever normal filename-based RAR detection already finds
-	// something, so safe to leave enabled.
+	// A no-op when every top-level RAR set detected by unpack.Scan already
+	// includes its first volume (.rar or .part0*1.rar).
 	// Default true.
 	EnableRarVolumeRecovery bool `yaml:"enable_rar_volume_recovery" json:"enable_rar_volume_recovery"`
 	// GoRarFallback controls whether a failed pure-Go RAR extraction
