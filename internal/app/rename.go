@@ -18,8 +18,8 @@ import (
 var ErrInvalidJobName = errors.New("invalid job name")
 
 // jobNameTaken reports whether name is unavailable as a job's directory
-// name: another queued job has it, or something exists at that name (or at
-// _FAILED_<name> in the download directory) in the download directory, the
+// name: another queued job has it, _FAILED_<name> exists in the download
+// directory, or something exists at name in the download directory, the
 // complete directory, or a category directory under it. AddJob and RenameJob
 // both pass it to uniqueName. It does not see a name a retry has reserved
 // (Dispatcher.ReserveName), which is held in the registry before anything is on
