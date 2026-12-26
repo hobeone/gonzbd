@@ -582,7 +582,7 @@ func TestRarVolumeRecoveryStage_RefusesRawSplitAndMixedStandaloneAndNonContiguou
 	t.Run("standalone RAR is not merged with incomplete multi-volume set (M2)", func(t *testing.T) {
 		t.Parallel()
 		dir := t.TempDir()
-		standalone := filepath.Join(dir, "subs.rar")
+		standalone := filepath.Join(dir, "subs.dat")
 		part2 := filepath.Join(dir, "movie.part02.rar")
 		part3 := filepath.Join(dir, "movie.part03.rar")
 		copyRARFixture(t, "single_rar5.rar", standalone)
@@ -600,21 +600,42 @@ func TestRarVolumeRecoveryStage_RefusesRawSplitAndMixedStandaloneAndNonContiguou
 		}
 	})
 
-	t.Run("non-contiguous multi-volume set missing volume 0 is skipped (M2)", func(t *testing.T) {
+	t.Run("non-contiguous obfuscated set missing volume 0 returns error", func(t *testing.T) {
 		t.Parallel()
 		dir := t.TempDir()
-		part2 := filepath.Join(dir, "movie.part02.rar")
-		part3 := filepath.Join(dir, "movie.part03.rar")
+		part2 := filepath.Join(dir, "bbb.dat")
+		part3 := filepath.Join(dir, "ccc.dat")
 		copyRARFixture(t, "multi_new.part02.rar", part2)
 		copyRARFixture(t, "multi_new.part03.rar", part3)
 
 		job := &Job{DownloadDir: dir, Job: newQueueJob(t, "movie", 0)}
-		if err := stage.Run(context.Background(), job); err != nil {
-			t.Fatalf("Run: %v", err)
+		if err := stage.Run(context.Background(), job); err == nil {
+			t.Fatal("Run = nil, want error for incomplete volume set missing volume 0")
 		}
 		for _, p := range []string{part2, part3} {
 			if _, err := os.Stat(p); err != nil {
 				t.Errorf("%s was renamed despite missing volume 0: %v", p, err)
+			}
+		}
+	})
+
+	t.Run("complete RAR set is never merged with stray incomplete volume", func(t *testing.T) {
+		t.Parallel()
+		dir := t.TempDir()
+		a1 := filepath.Join(dir, "A.part1.rar")
+		a2 := filepath.Join(dir, "A.part2.rar")
+		b3 := filepath.Join(dir, "B.part3.rar")
+		copyRARFixture(t, "multi_new.part01.rar", a1)
+		copyRARFixture(t, "multi_new.part02.rar", a2)
+		copyRARFixture(t, "multi_new.part03.rar", b3)
+
+		job := &Job{DownloadDir: dir, Job: newQueueJob(t, "merged", 0)}
+		if err := stage.Run(context.Background(), job); err == nil {
+			t.Fatal("Run = nil, want error because stray B.part3.rar alone is missing volumes 1 and 2")
+		}
+		for _, p := range []string{a1, a2, b3} {
+			if _, err := os.Stat(p); err != nil {
+				t.Errorf("%s was moved/deleted: %v", p, err)
 			}
 		}
 	})

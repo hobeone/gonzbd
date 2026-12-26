@@ -65,6 +65,7 @@ func (s *RarVolumeRecoveryStage) Run(ctx context.Context, job *Job) error {
 		return nil
 	}
 
+	completeParts := completeRarParts(job.DownloadDir, found)
 	byVolume := make(map[int]string) // volume index -> candidate path
 	var ambiguous bool
 	var multiVolCount, standaloneCount int
@@ -73,6 +74,9 @@ func (s *RarVolumeRecoveryStage) Run(ctx context.Context, job *Job) error {
 			continue
 		}
 		p := filepath.Join(job.DownloadDir, e.Name())
+		if _, inComplete := completeParts[p]; inComplete {
+			continue
+		}
 		isRAR, rarErr := rarheader.IsRAR(p)
 		if rarErr != nil || !isRAR {
 			continue
@@ -111,10 +115,7 @@ func (s *RarVolumeRecoveryStage) Run(ctx context.Context, job *Job) error {
 	}
 	for i := range len(byVolume) {
 		if _, ok := byVolume[i]; !ok {
-			logf(ctx, log, job, slog.LevelWarn,
-				"rar_volume_recovery: missing volume %d in candidate set of %d -- skipping recovery",
-				i, len(byVolume))
-			return nil
+			return fmt.Errorf("rar_volume_recovery: incomplete volume set (missing volume %d)", i+1)
 		}
 	}
 
@@ -150,31 +151,31 @@ func (s *RarVolumeRecoveryStage) Run(ctx context.Context, job *Job) error {
 		return nil
 	}
 
-	// Two-phase rename prevents clobbering when candidates occupy each other's target names.
+	// Two-phase rename (and matching two-phase RecordFileRename) prevents
+	// clobbering or swapping recorded names when candidates occupy each
+	// other's target names.
 	var staged int
 	for i := range ops {
-		tmpName := fmt.Sprintf(".rarvolrecovery-%d-%d.tmp", os.Getpid(), ops[i].volIdx)
+		tmpName := fmt.Sprintf(".rarvolrecovery-%d.tmp", ops[i].volIdx)
 		tmpPath := filepath.Join(job.DownloadDir, tmpName)
 		if _, statErr := os.Stat(tmpPath); statErr == nil || !os.IsNotExist(statErr) {
 			rollbackStaged(ctx, log, job, ops[:staged])
-			logf(ctx, log, job, slog.LevelWarn, "rar_volume_recovery: temp path %s unavailable -- skipping recovery", tmpPath)
-			return nil
+			return fmt.Errorf("rar_volume_recovery: temp path %s unavailable", tmpPath)
 		}
 		if err := os.Rename(ops[i].src, tmpPath); err != nil {
 			rollbackStaged(ctx, log, job, ops[:staged])
-			logf(ctx, log, job, slog.LevelWarn, "rar_volume_recovery: stage rename %s -> %s failed: %v", ops[i].src, tmpPath, err)
-			return nil
+			return fmt.Errorf("rar_volume_recovery: stage rename %s -> %s: %w", ops[i].src, tmpPath, err)
 		}
 		ops[i].tmp = tmpPath
+		job.RecordFileRename(filepath.Base(ops[i].src), tmpName)
 		staged++
 	}
 	for i := range ops {
 		if err := os.Rename(ops[i].tmp, ops[i].dst); err != nil {
-			logf(ctx, log, job, slog.LevelWarn, "rar_volume_recovery: rename %s -> %s failed: %v", ops[i].tmp, ops[i].dst, err)
-			continue
+			return fmt.Errorf("rar_volume_recovery: rename %s -> %s: %w", ops[i].tmp, ops[i].dst, err)
 		}
 		newName := filepath.Base(ops[i].dst)
-		job.RecordFileRename(filepath.Base(ops[i].src), newName)
+		job.RecordFileRename(filepath.Base(ops[i].tmp), newName)
 		logf(ctx, log, job, slog.LevelInfo, "rar_volume_recovery: recovered %s as volume %d -> %s", filepath.Base(ops[i].src), ops[i].volIdx, newName)
 	}
 
@@ -192,8 +193,44 @@ func rollbackStaged(ctx context.Context, log *slog.Logger, job *Job, ops []rarRe
 	for _, op := range slices.Backward(ops) {
 		if err := os.Rename(op.tmp, op.src); err != nil {
 			logf(ctx, log, job, slog.LevelWarn, "rar_volume_recovery: rollback %s -> %s failed: %v", op.tmp, op.src, err)
+			continue
+		}
+		job.RecordFileRename(filepath.Base(op.tmp), filepath.Base(op.src))
+	}
+}
+
+func isCompleteRarSet(a unpack.Archive) bool {
+	if !slices.ContainsFunc(a.Parts, hasFirstRarVolume) {
+		return false
+	}
+	// A single-part .part01.rar may be the first volume of a uniquely-stemmed
+	// obfuscated set (e.g. c91d.part01.rar, b7e2.part02.rar). Only treat a set
+	// as complete when it already has multiple parts grouped together or uses
+	// a plain .rar name.
+	if len(a.Parts) > 1 {
+		return true
+	}
+	return !anyPartRarPattern.MatchString(strings.ToLower(filepath.Base(a.MainFile)))
+}
+
+func completeRarParts(downloadDir string, found []unpack.Archive) map[string]struct{} {
+	cleanDir := filepath.Clean(downloadDir)
+	var parts map[string]struct{}
+	for _, a := range found {
+		if a.Type != unpack.RarArchive || filepath.Dir(a.MainFile) != cleanDir {
+			continue
+		}
+		if !isCompleteRarSet(a) {
+			continue
+		}
+		if parts == nil {
+			parts = make(map[string]struct{})
+		}
+		for _, p := range a.Parts {
+			parts[filepath.Clean(p)] = struct{}{}
 		}
 	}
+	return parts
 }
 
 func hasRawSplitArchive(downloadDir string, found []unpack.Archive) bool {
