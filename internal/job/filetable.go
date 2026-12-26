@@ -78,6 +78,7 @@ func newFileTable(specs []FileSpec) *FileTable {
 		t.totalBytes += s.Bytes
 	}
 	t.offsets[len(specs)] = next
+	reclassifyVolDashIndexes(t.files)
 	t.recoveryByteTotal, t.recoveryFileTotal = recoveryFiguresOf(t.files)
 	return t
 }

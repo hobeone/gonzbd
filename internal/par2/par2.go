@@ -220,8 +220,33 @@ func capsArgs(caps *Caps, dir string) []string {
 	return args
 }
 
-// volPattern matches the volume suffix of a par2 filename, e.g. ".vol000+01" or ".vol03-07".
-var volPattern = regexp.MustCompile(`(?i)\.vol\d+[-+]\d+$`)
+// volPattern matches the volume suffix of a par2 filename, e.g. ".vol000+01", ".vol03-07", or ".vol-01".
+var volPattern = regexp.MustCompile(`(?i)\.vol(?:\d*-\d+|\d+\+\d+)$`)
+
+// findVolDashIndexStems returns the lowercased "X.vol-NN" stems for which a
+// matching "X.vol-NN.vol...par2" recovery volume exists in entries. Such a
+// file named "X.vol-NN.par2" is an index file for its own set rather than a
+// single-number recovery volume of set "X".
+func findVolDashIndexStems(entries []string) map[string]struct{} {
+	var stems map[string]struct{}
+	for _, path := range entries {
+		base := filepath.Base(path)
+		if !isVolume(base) {
+			continue
+		}
+		sn := setName(base)
+		if strings.HasSuffix(strings.ToLower(sn), ".vol-") {
+			continue
+		}
+		if loc := volPattern.FindStringIndex(sn); len(loc) == 2 && strings.Contains(strings.ToLower(sn[loc[0]:loc[1]]), ".vol-") {
+			if stems == nil {
+				stems = make(map[string]struct{})
+			}
+			stems[strings.ToLower(sn)] = struct{}{}
+		}
+	}
+	return stems
+}
 
 // needMoreBlocksRE extracts the block count from par2's "You need N more
 // recovery blocks" message. Spec §7.3.
@@ -244,7 +269,7 @@ func setName(base string) string {
 	return trimmed
 }
 
-// isVolume returns true if the filename contains a .volNN+MM component.
+// isVolume returns true if the filename contains a recovery volume suffix (e.g. .volNN+MM, .volNN-MM, or .vol-MM).
 func isVolume(name string) bool {
 	return volPattern.MatchString(name[:len(name)-len(filepath.Ext(name))])
 }
@@ -275,11 +300,19 @@ func FindPar2Files(dir string, opts ...ParseOptions) ([]Set, error) {
 		}
 	}
 
+	volDashIndexStems := findVolDashIndexStems(entries)
 	byName := make(map[string]*Set)
 
 	for _, path := range entries {
 		base := filepath.Base(path)
+		ext := filepath.Ext(base)
+		stemLower := strings.ToLower(base[:len(base)-len(ext)])
+		_, isVolDashIndex := volDashIndexStems[stemLower]
+
 		name := setName(base)
+		if isVolDashIndex {
+			name = base[:len(base)-len(ext)]
+		}
 
 		s, ok := byName[name]
 		if !ok {
@@ -287,7 +320,7 @@ func FindPar2Files(dir string, opts ...ParseOptions) ([]Set, error) {
 			byName[name] = s
 		}
 
-		if isVolume(base) {
+		if !isVolDashIndex && isVolume(base) {
 			s.ExtraFiles = append(s.ExtraFiles, path)
 		} else {
 			s.MainFile = path

@@ -240,6 +240,23 @@ func TestSetName_LargeVolume(t *testing.T) {
 	}
 }
 
+func TestSetName_SingleNumberVolume(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		in   string
+		want string
+	}{
+		{"movie.vol-01.par2", "movie"},
+		{"movie.vol-00.par2", "movie"},
+		{"movie.VOL-12.PAR2", "movie"},
+		{"movie.vol+01.par2", "movie.vol+01"},
+	} {
+		if got := setName(tc.in); got != tc.want {
+			t.Errorf("setName(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+}
+
 func TestSetName_NotPar2(t *testing.T) {
 	t.Parallel()
 	got := setName("movie.rar")
@@ -269,6 +286,23 @@ func TestIsVolume_False(t *testing.T) {
 	t.Parallel()
 	if isVolume("movie.par2") {
 		t.Error("expected false for main par2 file")
+	}
+}
+
+func TestIsVolume_SingleNumberVolume(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		in   string
+		want bool
+	}{
+		{"movie.vol-01.par2", true},
+		{"movie.vol-00.par2", true},
+		{"movie.VOL-12.PAR2", true},
+		{"movie.vol+01.par2", false},
+	} {
+		if got := isVolume(tc.in); got != tc.want {
+			t.Errorf("isVolume(%q) = %v, want %v", tc.in, got, tc.want)
+		}
 	}
 }
 
@@ -418,6 +452,35 @@ func TestFindPar2Files_CaseInsensitive(t *testing.T) {
 	}
 	if len(sets[0].ExtraFiles) != 2 {
 		t.Errorf("ExtraFiles = %d, want 2", len(sets[0].ExtraFiles))
+	}
+}
+
+func TestFindPar2Files_VolDashIndexSetsStaySeparate(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	for _, name := range []string{
+		"Manga.Vol-01.par2",
+		"Manga.Vol-01.vol00+01.par2",
+		"Manga.Vol-02.par2",
+		"Manga.Vol-02.vol00+01.par2",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("p"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	sets, err := FindPar2Files(dir)
+	if err != nil {
+		t.Fatalf("FindPar2Files: %v", err)
+	}
+	if len(sets) != 2 {
+		t.Fatalf("expected 2 sets, got %d: %+v", len(sets), sets)
+	}
+	if sets[0].Name != "Manga.Vol-01" || filepath.Base(sets[0].MainFile) != "Manga.Vol-01.par2" || len(sets[0].ExtraFiles) != 1 {
+		t.Errorf("unexpected set[0]: %+v", sets[0])
+	}
+	if sets[1].Name != "Manga.Vol-02" || filepath.Base(sets[1].MainFile) != "Manga.Vol-02.par2" || len(sets[1].ExtraFiles) != 1 {
+		t.Errorf("unexpected set[1]: %+v", sets[1])
 	}
 }
 
