@@ -139,6 +139,12 @@ func (f *FinalizeStage) deletePending(ctx context.Context, log *slog.Logger, job
 		}
 		deleted++
 		logf(ctx, log, job, slog.LevelInfo, "Deleted %s", rel)
+		rootDir := filepath.Clean(job.DownloadDir)
+		for dir := filepath.Dir(target); dir != rootDir && fsutil.PathWithin(rootDir, dir); dir = filepath.Dir(dir) {
+			if err := os.Remove(dir); err != nil {
+				break
+			}
+		}
 	}
 	if deleted > 0 {
 		logf(ctx, log, job, slog.LevelInfo, "Cleaned up %d pending file(s)", deleted)

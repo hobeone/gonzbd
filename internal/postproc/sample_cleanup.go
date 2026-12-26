@@ -30,7 +30,9 @@ func IsSample(name string) bool {
 // SampleCleanupStage deletes sample/proof files from job.DownloadDir
 // after unpack has run. Mirrors Python sabnzbd/postproc.py:
 // remove_samples — when ignore_samples=true, walk the workdir, match
-// each filename against IsSample, and delete matches.
+// each filename against IsSample, and delete matches. After removing at
+// least one file, it removes every empty subdirectory under
+// job.DownloadDir, including ones that were already empty.
 //
 // False-positive guard: if EVERY file in the workdir matches the
 // sample pattern, the stage is a no-op. Catches the case where the
@@ -53,9 +55,11 @@ func (*SampleCleanupStage) Name() string { return "sample_cleanup" }
 func (*SampleCleanupStage) deletesPayload() {} //nocover: payloadDeleter marker, no body
 
 // Run walks job.DownloadDir recursively, collects sample matches, and
-// deletes them. Honors ctx cancellation between deletions but never
-// fails the pipeline — best-effort cleanup is preferred over a
-// failed-job state since the user data is already extracted.
+// deletes them. After removing at least one file, it removes every empty
+// subdirectory under job.DownloadDir, including ones that were already
+// empty. Honors ctx cancellation between deletions but never fails the
+// pipeline — best-effort cleanup is preferred over a failed-job state
+// since the user data is already extracted.
 func (s *SampleCleanupStage) Run(ctx context.Context, job *Job) error {
 	if !s.enabled() {
 		return nil
@@ -103,6 +107,7 @@ func (s *SampleCleanupStage) Run(ctx context.Context, job *Job) error {
 		return nil
 	}
 
+	removed := 0
 	for _, p := range samples {
 		if ctx.Err() != nil {
 			return ctx.Err()
@@ -112,7 +117,11 @@ func (s *SampleCleanupStage) Run(ctx context.Context, job *Job) error {
 			logf(ctx, log, job, slog.LevelWarn, "remove %s: %v", absPath, err)
 			continue
 		}
+		removed++
 		logf(ctx, log, job, slog.LevelInfo, "removed sample %s", absPath)
+	}
+	if removed > 0 {
+		cleanupEmptyDirs(root)
 	}
 	return nil
 }

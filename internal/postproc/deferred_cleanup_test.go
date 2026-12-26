@@ -1138,3 +1138,42 @@ func TestPendingDeletionHelpers(t *testing.T) {
 		t.Errorf("u.fail() = %v, FailMsg = %q, want non-nil error and FailMsg", err, j.FailMsg)
 	}
 }
+
+func TestDeletePending_RemovesEmptiedParentDirs(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	sampleArchive := filepath.Join("Sample", "movie-sample.rar")
+	nestedPar2 := filepath.Join("Nested", "Sub", "part.par2")
+	extrasArchive := filepath.Join("Extras", "extra.rar")
+
+	touchFile(t, filepath.Join(dir, "movie.mkv"))
+	touchFile(t, filepath.Join(dir, sampleArchive))
+	touchFile(t, filepath.Join(dir, nestedPar2))
+	touchFile(t, filepath.Join(dir, extrasArchive))
+	touchFile(t, filepath.Join(dir, "Extras", "keep.mkv"))
+
+	j := &Job{
+		Job:              newQueueJob(t, "pending-prune", 0),
+		DownloadDir:      dir,
+		pendingDeletions: []string{sampleArchive, nestedPar2, extrasArchive},
+	}
+
+	f := NewFinalizeStage()
+	f.Log = slog.New(slog.DiscardHandler)
+	f.deletePending(t.Context(), f.Log, j)
+
+	for _, gone := range []string{
+		sampleArchive,
+		"Sample",
+		nestedPar2,
+		filepath.Join("Nested", "Sub"),
+		"Nested",
+		extrasArchive,
+	} {
+		assertAbsent(t, dir, gone)
+	}
+	assertPresent(t, dir, "movie.mkv", filepath.Join("Extras", "keep.mkv"))
+	if _, err := os.Stat(dir); err != nil {
+		t.Errorf("DownloadDir %s should survive: %v", dir, err)
+	}
+}
