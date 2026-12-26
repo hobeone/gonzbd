@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/hobeone/gonzbd/internal/job"
 	"github.com/hobeone/gonzbd/internal/unpack"
 )
 
@@ -667,8 +668,23 @@ func TestRarVolumeRecoveryStage_RefusesRawSplitAndMixedStandaloneAndNonContiguou
 			t.Fatal(err)
 		}
 
-		job := &Job{DownloadDir: dir, Job: newQueueJob(t, "swap", 0)}
-		if err := stage.Run(context.Background(), job); err != nil {
+		qj := job.New("swap", "swap", job.PolicyFromPP(0))
+		m := job.NewManifest([]job.JobFile{
+			{Subject: "other.part002.rar", Bytes: int64(len(origVol0)), Articles: []job.JobArticle{{}}},
+			{Subject: "swap.part001.rar", Bytes: int64(len(origVol1)), Articles: []job.JobArticle{{}}},
+			{Subject: "stray.part003.rar", Bytes: int64(len(origVol2)), Articles: []job.JobArticle{{}}},
+		})
+		if err := qj.AttachContent(m); err != nil {
+			t.Fatalf("AttachContent: %v", err)
+		}
+		for i, name := range []string{"other.part002.rar", "swap.part001.rar", "stray.part003.rar"} {
+			if err := qj.RecordFileFilename(i, qj.Name(), name); err != nil {
+				t.Fatalf("RecordFileFilename(%d, %s): %v", i, name, err)
+			}
+		}
+
+		ppJob := &Job{DownloadDir: dir, Job: qj}
+		if err := stage.Run(context.Background(), ppJob); err != nil {
 			t.Fatalf("Run with swapped targets: %v", err)
 		}
 		got0, _ := os.ReadFile(filepath.Join(dir, "swap.part001.rar"))
@@ -676,6 +692,12 @@ func TestRarVolumeRecoveryStage_RefusesRawSplitAndMixedStandaloneAndNonContiguou
 		got2, _ := os.ReadFile(filepath.Join(dir, "swap.part003.rar"))
 		if string(got0) != string(origVol0) || string(got1) != string(origVol1) || string(got2) != string(origVol2) {
 			t.Fatal("swapped candidates were clobbered or landed at wrong volume indices")
+		}
+		p := qj.Progress()
+		for i, want := range []string{"swap.part001.rar", "swap.part002.rar", "swap.part003.rar"} {
+			if got := p.FileFilename(i); got != want {
+				t.Errorf("recorded filename[%d] = %q, want %q", i, got, want)
+			}
 		}
 	})
 

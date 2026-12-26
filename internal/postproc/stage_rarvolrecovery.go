@@ -189,9 +189,6 @@ func (s *RarVolumeRecoveryStage) Run(ctx context.Context, job *Job) error {
 
 func failRarRecovery(job *Job, err error) error {
 	job.UnpackError = true
-	if job.FailMsg == "" {
-		job.FailMsg = err.Error()
-	}
 	return err
 }
 

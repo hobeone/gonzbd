@@ -79,6 +79,29 @@ file internal/postproc/stage_rarvolrecovery.go
 		if false && ops[i].src == tmpPath {
 --- end
 
+[RecordFileRename done only in phase 2 (swaps names)]
+file internal/postproc/stage_rarvolrecovery.go
+--- anchor
+		job.RecordFileRename(filepath.Base(ops[i].src), tmpName)
+		staged = append(staged, ops[i])
+	}
+	for i := range ops {
+		if err := os.Rename(ops[i].tmp, ops[i].dst); err != nil {
+			return failRarRecovery(job, fmt.Errorf("rar_volume_recovery: rename %s -> %s: %w", ops[i].tmp, ops[i].dst, err))
+		}
+		newName := filepath.Base(ops[i].dst)
+		job.RecordFileRename(filepath.Base(ops[i].tmp), newName)
+--- replace
+		staged = append(staged, ops[i])
+	}
+	for i := range ops {
+		if err := os.Rename(ops[i].tmp, ops[i].dst); err != nil {
+			return failRarRecovery(job, fmt.Errorf("rar_volume_recovery: rename %s -> %s: %w", ops[i].tmp, ops[i].dst, err))
+		}
+		newName := filepath.Base(ops[i].dst)
+		job.RecordFileRename(filepath.Base(ops[i].src), newName)
+--- end
+
 [non-candidate target collision check disabled]
 file internal/postproc/stage_rarvolrecovery.go
 --- anchor
