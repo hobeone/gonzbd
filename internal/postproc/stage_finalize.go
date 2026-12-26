@@ -363,10 +363,16 @@ func prefixDirName(dir, prefix string) string {
 // files, so a symlink in the tree fails the move rather than being recreated
 // at dst.
 func moveRecursive(ctx context.Context, src, dst string, isPending func(string) bool) error {
+	var skipped bool
+	return moveRecursiveInner(ctx, src, dst, isPending, &skipped)
+}
+
+func moveRecursiveInner(ctx context.Context, src, dst string, isPending func(string) bool, skipped *bool) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
 	if isPending != nil && isPending(src) {
+		*skipped = true
 		return nil
 	}
 
@@ -380,6 +386,8 @@ func moveRecursive(ctx context.Context, src, dst string, isPending func(string) 
 	}
 
 	// It's a directory — preserve source permissions.
+	_, statErr := os.Lstat(dst)
+	created := errors.Is(statErr, os.ErrNotExist)
 	if err := os.MkdirAll(dst, info.Mode().Perm()); err != nil {
 		return err
 	}
@@ -389,10 +397,19 @@ func moveRecursive(ctx context.Context, src, dst string, isPending func(string) 
 		return err
 	}
 
+	var childSkipped bool
 	for _, e := range entries {
-		if err := moveRecursive(ctx, filepath.Join(src, e.Name()), filepath.Join(dst, e.Name()), isPending); err != nil {
+		if err := moveRecursiveInner(ctx, filepath.Join(src, e.Name()), filepath.Join(dst, e.Name()), isPending, &childSkipped); err != nil {
 			return err
 		}
+	}
+	if childSkipped {
+		*skipped = true
+	}
+	if created && childSkipped {
+		// Remove dst when this move created it and pending skips left it empty.
+		// os.Remove refuses a non-empty directory.
+		_ = os.Remove(dst) //nolint:errcheck // best effort; non-empty dir fails harmlessly
 	}
 
 	if rem, rerr := os.ReadDir(src); rerr == nil && len(rem) > 0 {

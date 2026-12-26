@@ -1176,4 +1176,81 @@ func TestDeletePending_RemovesEmptiedParentDirs(t *testing.T) {
 	if _, err := os.Stat(dir); err != nil {
 		t.Errorf("DownloadDir %s should survive: %v", dir, err)
 	}
+
+	// All-pending directory: DownloadDir itself must survive even when every
+	// file and subdirectory inside it is removed.
+	allPendingDir := t.TempDir()
+	allPendingFile := filepath.Join("Sample", "only-pending.rar")
+	touchFile(t, filepath.Join(allPendingDir, allPendingFile))
+	allPendingJob := &Job{
+		Job:              newQueueJob(t, "all-pending-prune", 0),
+		DownloadDir:      allPendingDir,
+		pendingDeletions: []string{allPendingFile},
+	}
+	f.deletePending(t.Context(), f.Log, allPendingJob)
+	assertAbsent(t, allPendingDir, allPendingFile, "Sample")
+	if _, err := os.Stat(allPendingDir); err != nil {
+		t.Errorf("DownloadDir %s should survive when all files are pending: %v", allPendingDir, err)
+	}
+}
+
+func TestFinalize_MoveFileByFile_DropsPendingOnlyDirs(t *testing.T) {
+	t.Parallel()
+	srcDir := t.TempDir()
+	finalDir := t.TempDir()
+
+	// Pre-populate finalDir so os.Rename hits ENOTEMPTY and falls back to
+	// moveFileByFile. Keep a pre-existing empty folder to verify we do not
+	// prune directories we did not create.
+	touchFile(t, filepath.Join(finalDir, "existing.mkv"))
+	preExistingEmpty := filepath.Join(finalDir, "PreExistingEmpty")
+	if err := os.MkdirAll(preExistingEmpty, 0o750); err != nil {
+		t.Fatalf("MkdirAll PreExistingEmpty: %v", err)
+	}
+
+	sampleArchive := filepath.Join("Sample", "movie-sample.rar")
+	nestedArchive := filepath.Join("Nested", "Sub", "part.par2")
+	extrasArchive := filepath.Join("Extras", "extra.rar")
+	preExistingPending := filepath.Join("PreExistingEmpty", "pending.rar")
+
+	touchFile(t, filepath.Join(srcDir, "movie.mkv"))
+	touchFile(t, filepath.Join(srcDir, sampleArchive))
+	touchFile(t, filepath.Join(srcDir, nestedArchive))
+	touchFile(t, filepath.Join(srcDir, extrasArchive))
+	touchFile(t, filepath.Join(srcDir, preExistingPending))
+	touchFile(t, filepath.Join(srcDir, "Extras", "keep.mkv"))
+	if err := os.MkdirAll(filepath.Join(srcDir, "EmptyFromSource"), 0o750); err != nil {
+		t.Fatalf("MkdirAll EmptyFromSource: %v", err)
+	}
+
+	j := &Job{
+		Job:              newQueueJob(t, "merge-pending-prune", 0),
+		DownloadDir:      srcDir,
+		FinalDir:         finalDir,
+		pendingDeletions: []string{sampleArchive, nestedArchive, extrasArchive, preExistingPending},
+	}
+
+	f := NewFinalizeStage()
+	f.Log = slog.New(slog.DiscardHandler)
+	if err := f.Run(t.Context(), j); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+
+	for _, gone := range []string{
+		sampleArchive,
+		"Sample",
+		nestedArchive,
+		filepath.Join("Nested", "Sub"),
+		"Nested",
+		extrasArchive,
+	} {
+		assertAbsent(t, finalDir, gone)
+	}
+	assertPresent(t, finalDir, "existing.mkv", "movie.mkv", filepath.Join("Extras", "keep.mkv"))
+	if _, err := os.Stat(preExistingEmpty); err != nil {
+		t.Errorf("PreExistingEmpty/ in finalDir should survive merge: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(finalDir, "EmptyFromSource")); err != nil {
+		t.Errorf("EmptyFromSource/ with no pending deletions should survive: %v", err)
+	}
 }
