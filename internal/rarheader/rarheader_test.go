@@ -712,7 +712,12 @@ func TestInspectViaUnrar_CancelsHangingProcessGroup(t *testing.T) {
 
 func TestInspectViaUnrar_TimeoutReturnsDeadlineExceededEvenWithPasswordOutput(t *testing.T) {
 	oldBuild := buildUnrarCommand
-	defer func() { buildUnrarCommand = oldBuild }()
+	oldTimeout := unrarInspectTimeout
+	unrarInspectTimeout = 200 * time.Millisecond
+	defer func() {
+		buildUnrarCommand = oldBuild
+		unrarInspectTimeout = oldTimeout
+	}()
 
 	readyR, readyW, err := os.Pipe()
 	if err != nil {
@@ -782,19 +787,17 @@ func TestInspectViaUnrar_TimeoutReturnsDeadlineExceededEvenWithPasswordOutput(t 
 	}
 	grandchildPID.Store(int64(pid))
 
-	// Apply the short deadline only after the helper and grandchild are running.
-	time.AfterFunc(100*time.Millisecond, cancel)
-
+	// Keep parent ctx live so only unrarInspectTimeout fires.
 	select {
 	case res := <-doneCh:
-		if !errors.Is(res.err, context.Canceled) {
-			t.Fatalf("inspectViaUnrar err = %v, want context.Canceled", res.err)
+		if !errors.Is(res.err, context.DeadlineExceeded) {
+			t.Fatalf("inspectViaUnrar err = %v, want context.DeadlineExceeded", res.err)
 		}
 		if res.info.HeaderEncrypted {
-			t.Fatal("HeaderEncrypted = true on cancelled process; want false")
+			t.Fatal("HeaderEncrypted = true on timed-out process; want false")
 		}
 	case <-time.After(2 * time.Second):
-		t.Fatal("inspectViaUnrar did not return after cancel")
+		t.Fatal("inspectViaUnrar did not return after internal timeout")
 	}
 
 	<-finished

@@ -69,3 +69,15 @@ file internal/rarheader/rarheader.go
 			return info, fmt.Errorf("rarheader: unrar vt: %w", runCtx.Err())
 		}
 --- end
+
+[checks parent ctx.Err() instead of runCtx.Err()]
+file internal/rarheader/rarheader.go
+--- anchor
+		if runCtx.Err() != nil {
+			return info, fmt.Errorf("rarheader: unrar vt: %w", runCtx.Err())
+		}
+--- replace
+		if ctx.Err() != nil {
+			return info, fmt.Errorf("rarheader: unrar vt: %w", ctx.Err())
+		}
+--- end

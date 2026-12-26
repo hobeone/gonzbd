@@ -36,7 +36,7 @@ var (
 // ErrNotRAR is returned when a file does not start with a valid RAR signature.
 var ErrNotRAR = errors.New("rarheader: not a RAR archive")
 
-const unrarInspectTimeout = 30 * time.Second
+var unrarInspectTimeout = 30 * time.Second
 
 var buildUnrarCommand = func(ctx context.Context, name string, args ...string) (*exec.Cmd, error) {
 	return cmdutil.BuildCommand(ctx, cmdutil.CmdConfig{}, name, args...)
