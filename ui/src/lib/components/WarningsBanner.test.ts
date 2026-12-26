@@ -1,6 +1,6 @@
 import { render, screen, fireEvent } from '@testing-library/svelte';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import type { QueueSlot } from '#lib/types.js';
+import { makeQueueSlot } from '#lib/stores/testing/fixtures.js';
 import WarningsBanner from './WarningsBanner.svelte';
 import {
 	getWarnings,
@@ -37,9 +37,19 @@ describe('WarningsBanner', () => {
 
 	it('shows duplicate NZB banner when queue has duplicate reasons', () => {
 		vi.mocked(getQueueSlots).mockReturnValue([
-			{ nzo_id: '1', status: 'Paused', user_paused: true, duplicate_reason: 'Duplicate NZB' },
-			{ nzo_id: '2', status: 'Paused', user_paused: true, duplicate_reason: 'Duplicate NZB' }
-		] as unknown as QueueSlot[]);
+			makeQueueSlot({
+				nzo_id: '1',
+				status: 'Paused',
+				user_paused: true,
+				duplicate_reason: 'Duplicate NZB'
+			}),
+			makeQueueSlot({
+				nzo_id: '2',
+				status: 'Paused',
+				user_paused: true,
+				duplicate_reason: 'Duplicate NZB'
+			})
+		]);
 		render(WarningsBanner);
 
 		expect(screen.getByText('Duplicate NZBs found:')).toBeInTheDocument();
@@ -50,22 +60,27 @@ describe('WarningsBanner', () => {
 		// ingest_anomaly and duplicate_reason are independent fields now, so a
 		// job that is both must not be dropped from either count.
 		vi.mocked(getQueueSlots).mockReturnValue([
-			{ nzo_id: '1', status: 'Paused', user_paused: true, duplicate_reason: 'Duplicate NZB' },
-			{
+			makeQueueSlot({
+				nzo_id: '1',
+				status: 'Paused',
+				user_paused: true,
+				duplicate_reason: 'Duplicate NZB'
+			}),
+			makeQueueSlot({
 				nzo_id: '2',
 				status: 'Paused',
 				user_paused: true,
 				ingest_anomaly: 'NZB had malformed segments discarded at ingest: 1 unusable message-id',
 				duplicate_reason: 'Duplicate NZB'
-			},
-			{
+			}),
+			makeQueueSlot({
 				nzo_id: '3',
 				status: 'Paused',
 				user_paused: true,
 				ingest_anomaly: 'NZB had malformed segments discarded at ingest: 2 empty message-id'
-			},
-			{ nzo_id: '4', status: 'Paused', user_paused: true }
-		] as unknown as QueueSlot[]);
+			}),
+			makeQueueSlot({ nzo_id: '4', status: 'Paused', user_paused: true })
+		]);
 		render(WarningsBanner);
 
 		expect(screen.getByText('Duplicate NZBs found:')).toBeInTheDocument();
@@ -76,21 +91,26 @@ describe('WarningsBanner', () => {
 		// A forced duplicate is added and left running, so counting it under
 		// "added in paused state" would be a false statement about the queue.
 		vi.mocked(getQueueSlots).mockReturnValue([
-			{ nzo_id: '1', status: 'Paused', user_paused: true, duplicate_reason: 'Duplicate NZB' },
-			{
+			makeQueueSlot({
+				nzo_id: '1',
+				status: 'Paused',
+				user_paused: true,
+				duplicate_reason: 'Duplicate NZB'
+			}),
+			makeQueueSlot({
 				nzo_id: '2',
 				status: 'Downloading',
 				user_paused: false,
 				duplicate_reason: 'Duplicate NZB (Forced)'
-			},
-			{
+			}),
+			makeQueueSlot({
 				nzo_id: '3',
 				status: 'Downloading',
 				user_paused: false,
 				ingest_anomaly: 'NZB had malformed segments discarded at ingest: 1 empty message-id',
 				duplicate_reason: 'Duplicate NZB (Forced)'
-			}
-		] as unknown as QueueSlot[]);
+			})
+		]);
 		render(WarningsBanner);
 
 		expect(screen.getByText(/1 job added in paused state/)).toBeInTheDocument();
@@ -101,13 +121,13 @@ describe('WarningsBanner', () => {
 		// later pauses has user_paused true with duplicate_reason still
 		// 'Duplicate NZB (Forced)'. Only the exact reason text distinguishes it.
 		vi.mocked(getQueueSlots).mockReturnValue([
-			{
+			makeQueueSlot({
 				nzo_id: '1',
 				status: 'Paused',
 				user_paused: true,
 				duplicate_reason: 'Duplicate NZB (Forced)'
-			}
-		] as unknown as QueueSlot[]);
+			})
+		]);
 		render(WarningsBanner);
 
 		expect(screen.queryByText('Duplicate NZBs found:')).not.toBeInTheDocument();
@@ -119,9 +139,19 @@ describe('WarningsBanner', () => {
 		// per-job pause intent, not status alone, so a global pause does not
 		// re-count an already-resumed duplicate.
 		vi.mocked(getQueueSlots).mockReturnValue([
-			{ nzo_id: '1', status: 'Downloading', user_paused: false, duplicate_reason: 'Duplicate NZB' },
-			{ nzo_id: '2', status: 'Paused', user_paused: false, duplicate_reason: 'Duplicate NZB' }
-		] as unknown as QueueSlot[]);
+			makeQueueSlot({
+				nzo_id: '1',
+				status: 'Downloading',
+				user_paused: false,
+				duplicate_reason: 'Duplicate NZB'
+			}),
+			makeQueueSlot({
+				nzo_id: '2',
+				status: 'Paused',
+				user_paused: false,
+				duplicate_reason: 'Duplicate NZB'
+			})
+		]);
 		const { container } = render(WarningsBanner);
 
 		expect(screen.queryByText('Duplicate NZBs found:')).not.toBeInTheDocument();
@@ -133,8 +163,13 @@ describe('WarningsBanner', () => {
 		// current step keeps running (e.g. Extracting). Require both user_paused
 		// and status === 'Paused'.
 		vi.mocked(getQueueSlots).mockReturnValue([
-			{ nzo_id: '1', status: 'Extracting', user_paused: true, duplicate_reason: 'Duplicate NZB' }
-		] as unknown as QueueSlot[]);
+			makeQueueSlot({
+				nzo_id: '1',
+				status: 'Extracting',
+				user_paused: true,
+				duplicate_reason: 'Duplicate NZB'
+			})
+		]);
 		const { container } = render(WarningsBanner);
 
 		expect(screen.queryByText('Duplicate NZBs found:')).not.toBeInTheDocument();

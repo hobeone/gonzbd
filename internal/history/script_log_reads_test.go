@@ -1,6 +1,7 @@
 package history
 
 import (
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -71,4 +72,63 @@ func TestReads_DoNotLoadScriptLog(t *testing.T) {
 		t.Fatalf("ExpiredEntries = %v, %v, want 1 entry", exp, err)
 	}
 	check("ExpiredEntries", exp[0])
+}
+
+func TestRepository_ScriptLog(t *testing.T) {
+	t.Parallel()
+	_, repo := openTestDB(t)
+	ctx := t.Context()
+
+	want := []byte("line 1\nline 2\n")
+	if err := repo.Add(ctx, Entry{
+		NzoID:      "has-log",
+		Name:       "Movie",
+		Status:     "Completed",
+		Completed:  time.Now(),
+		ScriptLog:  want,
+		ScriptLine: "line 2",
+	}); err != nil {
+		t.Fatalf("Add has-log: %v", err)
+	}
+
+	got, err := repo.ScriptLog(ctx, "has-log")
+	if err != nil {
+		t.Fatalf("ScriptLog(has-log): %v", err)
+	}
+	if string(got) != string(want) {
+		t.Errorf("ScriptLog(has-log) = %q, want %q", got, want)
+	}
+
+	if err := repo.Add(ctx, Entry{
+		NzoID:     "empty-log",
+		Name:      "Empty",
+		Status:    "Completed",
+		Completed: time.Now(),
+	}); err != nil {
+		t.Fatalf("Add empty-log: %v", err)
+	}
+	gotEmpty, err := repo.ScriptLog(ctx, "empty-log")
+	if err != nil {
+		t.Fatalf("ScriptLog(empty-log): %v", err)
+	}
+	if len(gotEmpty) != 0 {
+		t.Errorf("ScriptLog(empty-log) = %q, want empty", gotEmpty)
+	}
+
+	if _, err := repo.DB().ExecContext(ctx,
+		`INSERT INTO history (nzo_id, script_log) VALUES (?, NULL)`, "null-log"); err != nil {
+		t.Fatalf("insert null-log: %v", err)
+	}
+	gotNull, err := repo.ScriptLog(ctx, "null-log")
+	if err != nil {
+		t.Fatalf("ScriptLog(null-log): %v", err)
+	}
+	if gotNull != nil {
+		t.Errorf("ScriptLog(null-log) = %v, want nil", gotNull)
+	}
+
+	_, err = repo.ScriptLog(ctx, "missing-id")
+	if !errors.Is(err, ErrNotFound) {
+		t.Errorf("ScriptLog(missing-id) err = %v, want ErrNotFound", err)
+	}
 }

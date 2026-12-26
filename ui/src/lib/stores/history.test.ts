@@ -43,28 +43,28 @@ import {
 	stopHistoryPolling,
 	retryHistoryJob,
 	deleteHistoryItem,
+	cleanupHistory,
 	purgeHistory
 } from './history.svelte';
 import { fetchHistory, postAction } from '#lib/api.js';
-import type { HistoryResponse } from '#lib/types.js';
+import { makeHistoryResponse, makeHistorySlot } from './testing/fixtures.js';
 import { refreshQueue } from './queue.svelte';
 
 const mockSlots = [
-	{ nzo_id: 'nzo_1', name: 'Job1', status: 'Completed', category: 'TV' },
-	{ nzo_id: 'nzo_2', name: 'Job2', status: 'Failed', category: 'Movies' }
+	makeHistorySlot({ nzo_id: 'nzo_1', name: 'Job1', status: 'Completed', category: 'TV' }),
+	makeHistorySlot({ nzo_id: 'nzo_2', name: 'Job2', status: 'Failed', category: 'Movies' })
 ];
 
 function mockHistoryOk(slots = mockSlots, total = 2) {
-	vi.mocked(fetchHistory).mockResolvedValue({
-		status: true,
-		history: {
-			slots,
-			noofslots: total,
-			total_size: '1 GB',
-			last_history_update: 12345,
-			ppslots: 0
-		}
-	} as unknown as HistoryResponse);
+	vi.mocked(fetchHistory).mockResolvedValue(
+		makeHistoryResponse({
+			history: {
+				slots,
+				noofslots: total,
+				total_size: '1 GB'
+			}
+		})
+	);
 }
 
 describe('History Store', () => {
@@ -74,10 +74,9 @@ describe('History Store', () => {
 		resetWSMock();
 		stopHistoryPolling();
 		// Reset singleton state — setters call poll(), so provide a mock response.
-		vi.mocked(fetchHistory).mockResolvedValue({
-			status: true,
-			history: { slots: [], noofslots: 0 }
-		} as unknown as HistoryResponse);
+		vi.mocked(fetchHistory).mockResolvedValue(
+			makeHistoryResponse({ history: { slots: [], noofslots: 0 } })
+		);
 		setHistoryPage(0);
 		setHistoryLimit(10);
 		setHistoryFailedOnly(false);
@@ -267,6 +266,45 @@ describe('History Store', () => {
 			value: 'all',
 			delete_files: '1'
 		});
+	});
+
+	it('cleanupHistory sends scope, older_than_days, and delete_files', async () => {
+		vi.mocked(postAction).mockResolvedValue({ status: true });
+		mockHistoryOk();
+
+		await cleanupHistory('failed', 30, true);
+
+		expect(postAction).toHaveBeenCalledWith('history', {
+			name: 'delete',
+			value: 'failed',
+			delete_files: '1',
+			older_than_days: '30'
+		});
+		expect(refreshQueue).toHaveBeenCalled();
+	});
+
+	it('cleanupHistory omits older_than_days when null', async () => {
+		vi.mocked(postAction).mockResolvedValue({ status: true });
+		mockHistoryOk();
+
+		await cleanupHistory('completed', null, false);
+
+		expect(postAction).toHaveBeenCalledWith('history', {
+			name: 'delete',
+			value: 'completed',
+			delete_files: '0'
+		});
+		expect(refreshQueue).toHaveBeenCalled();
+	});
+
+	it('cleanupHistory resets page to 0 before polling', async () => {
+		setHistoryPage(2);
+		vi.mocked(postAction).mockResolvedValue({ status: true });
+		mockHistoryOk();
+
+		await cleanupHistory('all', 30, false);
+
+		expect(getHistoryPage()).toBe(0);
 	});
 
 	it('retryHistoryJob sends retry action', async () => {

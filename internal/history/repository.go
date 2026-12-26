@@ -98,6 +98,9 @@ type SearchOptions struct {
 	ArchiveOnly bool
 	// MD5Sum filters by exact MD5 hash string. Empty means no filter.
 	MD5Sum string
+	// CompletedBefore restricts results to rows with
+	// completed < CompletedBefore.Unix(). Zero value means no filter.
+	CompletedBefore time.Time
 }
 
 // Repository provides CRUD access to the history table. A zero-value
@@ -190,6 +193,22 @@ func (r *Repository) Get(ctx context.Context, nzoID string) (*Entry, error) {
 		return nil, fmt.Errorf("history: get %q: %w", nzoID, err)
 	}
 	return e, nil
+}
+
+// ScriptLog fetches the raw script_log blob for nzoID on demand. Unlike Get
+// and Search (whose entryColumns omit script_log so normal reads never pay up
+// to 512 KiB per row), this queries only script_log for a single entry.
+// Returns ErrNotFound when no matching row exists.
+func (r *Repository) ScriptLog(ctx context.Context, nzoID string) ([]byte, error) {
+	var raw []byte
+	err := r.db.QueryRowContext(ctx, `SELECT script_log FROM history WHERE nzo_id = ?`, nzoID).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("history: script log %q: %w", nzoID, err)
+	}
+	return raw, nil
 }
 
 // Search returns entries matching opts. Filters are ANDed together. Results
@@ -298,6 +317,10 @@ func buildWhereClause(opts SearchOptions) (where []string, args []any) {
 	if opts.MD5Sum != "" {
 		where = append(where, "md5sum = ?")
 		args = append(args, opts.MD5Sum)
+	}
+	if !opts.CompletedBefore.IsZero() {
+		where = append(where, "completed < ?")
+		args = append(args, opts.CompletedBefore.Unix())
 	}
 	return where, args
 }
@@ -461,9 +484,10 @@ ORDER BY completed ASC`
 	return out, nil
 }
 
-// entryColumns is the SELECT column list every read uses, ordered to match
-// scanEntry. It leaves out script_log, which can be 512 KiB per row, so no
-// read pays for a column its caller would discard; AddTx still writes it.
+// entryColumns is the SELECT column list every entry read uses, ordered to
+// match scanEntry. It leaves out script_log, which can be 512 KiB per row, so
+// list/detail reads do not pay for a column their caller would discard;
+// ScriptLog loads it on demand and AddTx writes it.
 const entryColumns = `id, completed, name, nzb_name, category, pp, script,
 url, status, nzo_id, storage, path, script_line, download_time,
 postproc_time, stage_log, downloaded, completeness, fail_message, url_info,

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -39,6 +40,34 @@ func (s *Server) modeHistory(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// modeHistoryScriptLog returns the stored script_log for a single history entry
+// on demand. It requires LevelAdmin so an upload-only NZB key cannot read
+// arbitrary script output.
+func (s *Server) modeHistoryScriptLog(w http.ResponseWriter, r *http.Request) {
+	if !s.requireHistory(w) {
+		return
+	}
+	nzoID := cmp.Or(formValue(r, "nzo_id"), formValue(r, "value"))
+	if nzoID == "" {
+		s.respondError(w, http.StatusBadRequest, "missing nzo_id parameter")
+		return
+	}
+	raw, err := s.history.ScriptLog(r.Context(), nzoID)
+	if errors.Is(err, history.ErrNotFound) {
+		s.respondError(w, http.StatusNotFound, "history entry not found")
+		return
+	}
+	if err != nil {
+		s.respondError(w, http.StatusInternalServerError, "history script log: "+err.Error())
+		return
+	}
+	respondJSON(w, http.StatusOK, map[string]any{
+		"status":     true,
+		"nzo_id":     nzoID,
+		"script_log": string(raw),
+	})
+}
+
 // historySlot is the per-entry JSON shape expected by clients.
 // Field names must match Python's build_history response exactly.
 type historySlot struct {
@@ -59,10 +88,10 @@ type historySlot struct {
 	PostprocTime int64           `json:"postproc_time"`
 	Completed    int64           `json:"completed"`
 	StageLog     []stageLogEntry `json:"stage_log"`
-	// ScriptLog is always empty: the stored log can be 512 KiB per entry, so
-	// no history read loads it (history.entryColumns), and SABnzbd's
-	// mode=history does not return it either. ScriptLine is the script run's
-	// one-line summary.
+	// ScriptLog is always empty in mode=history: the stored log can be 512 KiB
+	// per entry, so entry reads leave it out (history.entryColumns), and
+	// SABnzbd's mode=history does not return it either. Fetch it on demand via
+	// mode=history_script_log. ScriptLine is the script run's one-line summary.
 	ScriptLog  string `json:"script_log"`
 	ScriptLine string `json:"script_line"`
 	Meta       string `json:"meta"`
@@ -235,11 +264,31 @@ func (s *Server) fetchEntriesByIDs(
 
 // historyDelete removes history entries. value= may be a CSV of NZO IDs,
 // or one of the special tokens: "all", "failed", "completed".
+// Optional older_than_days=N (1..36500) restricts bulk deletes ("all", "failed",
+// "completed") to entries completed more than N days ago; it cannot be combined
+// with explicit NZO IDs.
 // If delete_files=1 is present, also deletes downloaded files from disk.
 func (s *Server) historyDelete(w http.ResponseWriter, r *http.Request) {
 	value, ok := s.requireParam(w, r, "value", "")
 	if !ok {
 		return
+	}
+
+	var opts history.SearchOptions
+	rawDays := formValue(r, "older_than_days")
+	if rawDays != "" || r.URL.Query().Has("older_than_days") || r.Form.Has("older_than_days") || r.PostForm.Has("older_than_days") {
+		days, err := strconv.Atoi(rawDays)
+		if err != nil || days <= 0 || days > 36500 {
+			s.respondError(w, http.StatusBadRequest, "invalid older_than_days parameter")
+			return
+		}
+		switch strings.ToLower(value) {
+		case "all", "failed", "completed":
+		default:
+			s.respondError(w, http.StatusBadRequest, "older_than_days cannot be combined with explicit nzo_id values")
+			return
+		}
+		opts.CompletedBefore = time.Now().AddDate(0, 0, -days)
 	}
 
 	deleteFiles := formValue(r, "delete_files") == "1" || formValue(r, "del_files") == "1" //nolint:gosec // body size bounded by MaxBytesReader middleware
@@ -249,21 +298,23 @@ func (s *Server) historyDelete(w http.ResponseWriter, r *http.Request) {
 	switch strings.ToLower(value) {
 	case "all":
 		var err error
-		ids, err = s.history.ListIDs(r.Context(), history.SearchOptions{})
+		ids, err = s.history.ListIDs(r.Context(), opts)
 		if err != nil {
 			s.respondError(w, http.StatusInternalServerError, "history list ids: "+err.Error())
 			return
 		}
 	case "failed":
+		opts.Status = "Failed"
 		var err error
-		ids, err = s.history.ListIDs(r.Context(), history.SearchOptions{Status: "Failed"})
+		ids, err = s.history.ListIDs(r.Context(), opts)
 		if err != nil {
 			s.respondError(w, http.StatusInternalServerError, "history list ids: "+err.Error())
 			return
 		}
 	case "completed":
+		opts.Status = "Completed"
 		var err error
-		ids, err = s.history.ListIDs(r.Context(), history.SearchOptions{Status: "Completed"})
+		ids, err = s.history.ListIDs(r.Context(), opts)
 		if err != nil {
 			s.respondError(w, http.StatusInternalServerError, "history list ids: "+err.Error())
 			return
@@ -272,11 +323,28 @@ func (s *Server) historyDelete(w http.ResponseWriter, r *http.Request) {
 		ids = splitCSV(value)
 	}
 
-	var deleted int
+	var deleted, failed int
+	hasFilter := opts.Status != "" || !opts.CompletedBefore.IsZero()
+	match := func(e *history.Entry) bool {
+		if opts.Status != "" && e.Status != opts.Status {
+			return false
+		}
+		if !opts.CompletedBefore.IsZero() && (e.Completed.IsZero() || !e.Completed.Before(opts.CompletedBefore)) {
+			return false
+		}
+		return true
+	}
 	for _, id := range ids {
-		if err := s.jobs.RemoveHistoryJob(r.Context(), id, deleteFiles); err == nil {
-			deleted++
+		var err error
+		if hasFilter {
+			err = s.jobs.RemoveHistoryJobIf(r.Context(), id, deleteFiles, match)
 		} else {
+			err = s.jobs.RemoveHistoryJob(r.Context(), id, deleteFiles)
+		}
+		if err == nil {
+			deleted++
+		} else if !errors.Is(err, app.ErrHistoryFilterMismatch) {
+			failed++
 			s.log.WarnContext(r.Context(), "failed to remove job during bulk delete", "id", id, "error", err)
 		}
 	}
@@ -284,6 +352,7 @@ func (s *Server) historyDelete(w http.ResponseWriter, r *http.Request) {
 	respondJSON(w, http.StatusOK, map[string]any{
 		"status":  true,
 		"deleted": deleted,
+		"failed":  failed,
 	})
 }
 

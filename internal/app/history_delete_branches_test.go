@@ -1,6 +1,7 @@
 package app_test
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -155,5 +156,35 @@ func TestRemoveHistoryJob_UndeletableBackupStillRemovesEntry(t *testing.T) {
 	}
 	if _, err := repo.Get(t.Context(), "blockedbackup001"); err == nil {
 		t.Error("entry survived because its backup could not be unlinked")
+	}
+}
+
+func TestRemoveHistoryJobIf_RechecksPredicateUnderLock(t *testing.T) {
+	t.Parallel()
+	application, repo, _ := newCleanupTestApp(t)
+
+	if err := repo.Add(t.Context(), history.Entry{
+		NzoID: "recheck000000001", Name: "recheck", Status: "Completed",
+	}); err != nil {
+		t.Fatalf("repo.Add: %v", err)
+	}
+
+	err := application.RemoveHistoryJobIf(t.Context(), "recheck000000001", false, func(e *history.Entry) bool {
+		return e.Status == "Failed"
+	})
+	if !errors.Is(err, app.ErrHistoryFilterMismatch) {
+		t.Fatalf("RemoveHistoryJobIf err = %v, want ErrHistoryFilterMismatch", err)
+	}
+	if _, getErr := repo.Get(t.Context(), "recheck000000001"); getErr != nil {
+		t.Fatalf("entry should have survived mismatch, got %v", getErr)
+	}
+
+	if err := application.RemoveHistoryJobIf(t.Context(), "recheck000000001", false, func(e *history.Entry) bool {
+		return e.Status == "Completed"
+	}); err != nil {
+		t.Fatalf("RemoveHistoryJobIf matching predicate failed: %v", err)
+	}
+	if _, getErr := repo.Get(t.Context(), "recheck000000001"); !errors.Is(getErr, history.ErrNotFound) {
+		t.Fatalf("entry should be deleted, got %v", getErr)
 	}
 }

@@ -934,8 +934,9 @@ and `change_opts` are real, but as `queue` sub-actions; see the table above.)
 
 | Mode | Parameters | Response | Description |
 |------|-----------|----------|-------------|
-| `history` | `start`, `limit`, `search`, `category`, `nzo_ids`, `failed_only` | history list | Get history entries. Each slot's `script_line` is the stored summary of the job's script run (§8.4); `script_log` is present and always empty, as SABnzbd's history list omits the log. |
-| `history` + `name=delete` | `value=nzo_id[,...]\|failed` | status | Delete history entries |
+| `history` | `start`, `limit`, `search`, `category`, `nzo_ids`, `failed_only` | history list | Get history entries. Each slot's `script_line` is the stored summary of the job's script run (§8.4); `script_log` is present and always empty, as SABnzbd's history list omits the log (use `history_script_log` to fetch it on demand). |
+| `history_script_log` | `nzo_id` (or `value`) | status, nzo_id, script_log | Fetch the stored `script_log` for a single history entry on demand while `mode=history` keeps `script_log` empty. Requires `LevelAdmin` (the upload-only NZB key receives 403) (gonzbd-only extension). |
+| `history` + `name=delete` | `value=nzo_id[,...]\|all\|failed\|completed`, `older_than_days`, `delete_files=1` | status, deleted, failed | Delete history entries. `older_than_days` (1–36500) restricts bulk deletes (`all`, `failed`, `completed`) to entries completed more than N days ago and returns 400 if invalid or combined with explicit `nzo_id` values; `delete_files=1` also removes downloaded files from disk. |
 | `history` + `name=mark_as_completed` | `value=nzo_id` | status | Mark failed as completed |
 | `history` + `name=retry` | `value=nzo_id`, `allow_unwanted=1` | status, nzo_id | Requeue a history entry. `allow_unwanted=1` approves the job's unwanted extensions, and needs the full API key (the NZB key gets 403); without it, a retry the unwanted-extension check refuses answers 409 with the reason. Each history slot carries `unwanted_ext` (0 none, 1 blocked, 2 approved). |
 
