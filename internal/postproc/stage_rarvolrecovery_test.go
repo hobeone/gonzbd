@@ -612,10 +612,70 @@ func TestRarVolumeRecoveryStage_RefusesRawSplitAndMixedStandaloneAndNonContiguou
 		if err := stage.Run(context.Background(), job); err == nil {
 			t.Fatal("Run = nil, want error for incomplete volume set missing volume 0")
 		}
+		if !job.Failed() || !job.UnpackError {
+			t.Fatalf("job.Failed()=%v UnpackError=%v, want true/true for incomplete volume set", job.Failed(), job.UnpackError)
+		}
 		for _, p := range []string{part2, part3} {
 			if _, err := os.Stat(p); err != nil {
 				t.Errorf("%s was renamed despite missing volume 0: %v", p, err)
 			}
+		}
+	})
+
+	t.Run("resumes leftover .rarvolrecovery temp files", func(t *testing.T) {
+		t.Parallel()
+		dir := t.TempDir()
+		copyRARFixture(t, "multi_new.part01.rar", filepath.Join(dir, ".rarvolrecovery-0.tmp"))
+		copyRARFixture(t, "multi_new.part02.rar", filepath.Join(dir, ".rarvolrecovery-1.tmp"))
+		copyRARFixture(t, "multi_new.part03.rar", filepath.Join(dir, ".rarvolrecovery-2.tmp"))
+
+		job := &Job{DownloadDir: dir, Job: newQueueJob(t, "resumed", 0)}
+		if err := stage.Run(context.Background(), job); err != nil {
+			t.Fatalf("Run with leftover temp files: %v", err)
+		}
+		for _, name := range []string{"resumed.part001.rar", "resumed.part002.rar", "resumed.part003.rar"} {
+			if _, err := os.Stat(filepath.Join(dir, name)); err != nil {
+				t.Errorf("missing resumed volume %s: %v", name, err)
+			}
+		}
+	})
+
+	t.Run("swapped candidate target names recover cleanly without clobbering", func(t *testing.T) {
+		t.Parallel()
+		dir := t.TempDir()
+		// Intentionally put volume 1 at .part002, volume 2 at .part001, and
+		// volume 3 at .part003 (distinct stems wouldn't group, so use swap.part001/002 + stray.part003).
+		origVol0, err := os.ReadFile(filepath.Join("..", "unpack", "testdata", "multi_new.part01.rar"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		origVol1, err := os.ReadFile(filepath.Join("..", "unpack", "testdata", "multi_new.part02.rar"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		origVol2, err := os.ReadFile(filepath.Join("..", "unpack", "testdata", "multi_new.part03.rar"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "other.part002.rar"), origVol0, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "swap.part001.rar"), origVol1, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "stray.part003.rar"), origVol2, 0o644); err != nil {
+			t.Fatal(err)
+		}
+
+		job := &Job{DownloadDir: dir, Job: newQueueJob(t, "swap", 0)}
+		if err := stage.Run(context.Background(), job); err != nil {
+			t.Fatalf("Run with swapped targets: %v", err)
+		}
+		got0, _ := os.ReadFile(filepath.Join(dir, "swap.part001.rar"))
+		got1, _ := os.ReadFile(filepath.Join(dir, "swap.part002.rar"))
+		got2, _ := os.ReadFile(filepath.Join(dir, "swap.part003.rar"))
+		if string(got0) != string(origVol0) || string(got1) != string(origVol1) || string(got2) != string(origVol2) {
+			t.Fatal("swapped candidates were clobbered or landed at wrong volume indices")
 		}
 	})
 

@@ -115,7 +115,7 @@ func (s *RarVolumeRecoveryStage) Run(ctx context.Context, job *Job) error {
 	}
 	for i := range len(byVolume) {
 		if _, ok := byVolume[i]; !ok {
-			return fmt.Errorf("rar_volume_recovery: incomplete volume set (missing volume %d)", i+1)
+			return failRarRecovery(job, fmt.Errorf("rar_volume_recovery: incomplete volume set (missing volume %d)", i+1))
 		}
 	}
 
@@ -153,26 +153,31 @@ func (s *RarVolumeRecoveryStage) Run(ctx context.Context, job *Job) error {
 
 	// Two-phase rename (and matching two-phase RecordFileRename) prevents
 	// clobbering or swapping recorded names when candidates occupy each
-	// other's target names.
-	var staged int
+	// other's target names. Leftover .rarvolrecovery-<volIdx>.tmp files from an
+	// interrupted run are reused as already staged.
+	var staged []rarRenameOp
 	for i := range ops {
 		tmpName := fmt.Sprintf(".rarvolrecovery-%d.tmp", ops[i].volIdx)
 		tmpPath := filepath.Join(job.DownloadDir, tmpName)
+		if ops[i].src == tmpPath {
+			ops[i].tmp = tmpPath
+			continue
+		}
 		if _, statErr := os.Stat(tmpPath); statErr == nil || !os.IsNotExist(statErr) {
-			rollbackStaged(ctx, log, job, ops[:staged])
-			return fmt.Errorf("rar_volume_recovery: temp path %s unavailable", tmpPath)
+			rollbackStaged(ctx, log, job, staged)
+			return failRarRecovery(job, fmt.Errorf("rar_volume_recovery: temp path %s unavailable", tmpPath))
 		}
 		if err := os.Rename(ops[i].src, tmpPath); err != nil {
-			rollbackStaged(ctx, log, job, ops[:staged])
-			return fmt.Errorf("rar_volume_recovery: stage rename %s -> %s: %w", ops[i].src, tmpPath, err)
+			rollbackStaged(ctx, log, job, staged)
+			return failRarRecovery(job, fmt.Errorf("rar_volume_recovery: stage rename %s -> %s: %w", ops[i].src, tmpPath, err))
 		}
 		ops[i].tmp = tmpPath
 		job.RecordFileRename(filepath.Base(ops[i].src), tmpName)
-		staged++
+		staged = append(staged, ops[i])
 	}
 	for i := range ops {
 		if err := os.Rename(ops[i].tmp, ops[i].dst); err != nil {
-			return fmt.Errorf("rar_volume_recovery: rename %s -> %s: %w", ops[i].tmp, ops[i].dst, err)
+			return failRarRecovery(job, fmt.Errorf("rar_volume_recovery: rename %s -> %s: %w", ops[i].tmp, ops[i].dst, err))
 		}
 		newName := filepath.Base(ops[i].dst)
 		job.RecordFileRename(filepath.Base(ops[i].tmp), newName)
@@ -180,6 +185,14 @@ func (s *RarVolumeRecoveryStage) Run(ctx context.Context, job *Job) error {
 	}
 
 	return nil
+}
+
+func failRarRecovery(job *Job, err error) error {
+	job.UnpackError = true
+	if job.FailMsg == "" {
+		job.FailMsg = err.Error()
+	}
+	return err
 }
 
 type rarRenameOp struct {

@@ -58,9 +58,25 @@ file internal/postproc/stage_rarvolrecovery.go
 [gap check returns nil instead of error]
 file internal/postproc/stage_rarvolrecovery.go
 --- anchor
-			return fmt.Errorf("rar_volume_recovery: incomplete volume set (missing volume %d)", i+1)
+			return failRarRecovery(job, fmt.Errorf("rar_volume_recovery: incomplete volume set (missing volume %d)", i+1))
 --- replace
 			return nil
+--- end
+
+[failRarRecovery does not mark UnpackError]
+file internal/postproc/stage_rarvolrecovery.go
+--- anchor
+	job.UnpackError = true
+--- replace
+	_ = job
+--- end
+
+[leftover temp file not reused as staged]
+file internal/postproc/stage_rarvolrecovery.go
+--- anchor
+		if ops[i].src == tmpPath {
+--- replace
+		if false && ops[i].src == tmpPath {
 --- end
 
 [non-candidate target collision check disabled]
