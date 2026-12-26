@@ -7,8 +7,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/hobeone/gonzbd/internal/config"
 	"github.com/hobeone/gonzbd/internal/dispatch"
 	"github.com/hobeone/gonzbd/internal/nzb"
+	"github.com/hobeone/gonzbd/internal/postproc"
 )
 
 // renameFixture adds two jobs, "first" and "second", and returns the app
@@ -104,6 +106,21 @@ func TestRenameJob_GivesASafeUniqueName(t *testing.T) {
 		}
 	})
 
+	t.Run("a failed directory already on disk", func(t *testing.T) {
+		t.Parallel()
+		a, id := renameFixture(t)
+		if err := os.MkdirAll(postproc.FailedDir(filepath.Join(a.config.GetGeneral().DownloadDir, "taken")), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		got, err := a.RenameJob(id, "taken")
+		if err != nil {
+			t.Fatalf("RenameJob: %v", err)
+		}
+		if got != "taken.1" || nameOf(t, a, id) != "taken.1" {
+			t.Errorf("RenameJob(taken) with _FAILED_taken = %q (stored %q), want taken.1", got, nameOf(t, a, id))
+		}
+	})
+
 	t.Run("its own name", func(t *testing.T) {
 		t.Parallel()
 		a, id := renameFixture(t)
@@ -148,5 +165,116 @@ func TestRenameJob_UnknownJob(t *testing.T) {
 	a, _ := renameFixture(t)
 	if _, err := a.RenameJob("nope", "x"); !errors.Is(err, dispatch.ErrNotFound) {
 		t.Errorf("RenameJob(nope) = %v, want ErrNotFound", err)
+	}
+}
+
+// TestAddJob_AvoidsExistingFailedDir pins that a new job whose name matches an
+// existing _FAILED_<name> directory in DownloadDir takes a suffixed name so it
+// cannot collide with the failed attempt on retry or on its own failure.
+func TestAddJob_AvoidsExistingFailedDir(t *testing.T) {
+	t.Parallel()
+	a := newTestApplication(t)
+	if err := os.MkdirAll(postproc.FailedDir(filepath.Join(a.config.GetGeneral().DownloadDir, "repost")), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	parsed := &nzb.NZB{Files: []nzb.File{{
+		Subject:  "repost.bin",
+		Bytes:    100,
+		Articles: []nzb.Article{{ID: "repost-0@t", Bytes: 100, Number: 1}},
+	}}}
+	j, hdr, raw := buildTestIngestJob(t, a, parsed, "repost")
+	if err := a.AddJob(t.Context(), j, hdr, raw, false); err != nil {
+		t.Fatalf("AddJob: %v", err)
+	}
+	if got := nameOf(t, a, j.ID()); got != "repost.1" {
+		t.Errorf("AddJob with _FAILED_repost got name %q, want repost.1", got)
+	}
+}
+
+// TestJobNameTaken pins each branch of jobNameTaken directly: free names are
+// accepted while names held in the queue or present under DownloadDir,
+// _FAILED_<name> in DownloadDir, CompleteDir, or a configured category dir are
+// rejected.
+func TestJobNameTaken(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name  string
+		setup func(t *testing.T, a *Application, snap *config.Config, target string)
+		want  bool
+	}{
+		{
+			name:  "free name",
+			setup: func(t *testing.T, a *Application, snap *config.Config, target string) {},
+			want:  false,
+		},
+		{
+			name: "queued job holding name",
+			setup: func(t *testing.T, a *Application, snap *config.Config, target string) {
+				parsed := &nzb.NZB{Files: []nzb.File{{
+					Subject:  target + ".bin",
+					Bytes:    100,
+					Articles: []nzb.Article{{ID: target + "-0@t", Bytes: 100, Number: 1}},
+				}}}
+				j, hdr, raw := buildTestIngestJob(t, a, parsed, target)
+				if err := a.AddJob(t.Context(), j, hdr, raw, false); err != nil {
+					t.Fatalf("AddJob: %v", err)
+				}
+			},
+			want: true,
+		},
+		{
+			name: "existing DownloadDir entry",
+			setup: func(t *testing.T, a *Application, snap *config.Config, target string) {
+				if err := os.MkdirAll(filepath.Join(snap.General.DownloadDir, target), 0o755); err != nil {
+					t.Fatal(err)
+				}
+			},
+			want: true,
+		},
+		{
+			name: "existing _FAILED_ dir in DownloadDir",
+			setup: func(t *testing.T, a *Application, snap *config.Config, target string) {
+				if err := os.MkdirAll(postproc.FailedDir(filepath.Join(snap.General.DownloadDir, target)), 0o755); err != nil {
+					t.Fatal(err)
+				}
+			},
+			want: true,
+		},
+		{
+			name: "existing CompleteDir entry",
+			setup: func(t *testing.T, a *Application, snap *config.Config, target string) {
+				if err := os.MkdirAll(filepath.Join(snap.General.CompleteDir, target), 0o755); err != nil {
+					t.Fatal(err)
+				}
+			},
+			want: true,
+		},
+		{
+			name: "existing CompleteDir category dir entry",
+			setup: func(t *testing.T, a *Application, snap *config.Config, target string) {
+				snap.Categories = []config.CategoryConfig{
+					{Name: "empty"},
+					{Name: "tv", Dir: "tv"},
+				}
+				if err := os.MkdirAll(filepath.Join(snap.General.CompleteDir, "tv", target), 0o755); err != nil {
+					t.Fatal(err)
+				}
+			},
+			want: true,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			a := newTestApplication(t)
+			snap := a.config.Snapshot()
+			const target = "release"
+			tc.setup(t, a, snap, target)
+			if got := a.jobNameTaken(snap, target); got != tc.want {
+				t.Errorf("jobNameTaken(%q) = %v, want %v", target, got, tc.want)
+			}
+		})
 	}
 }
