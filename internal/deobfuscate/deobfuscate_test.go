@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/md5"
 	"encoding/binary"
+	"errors"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -771,4 +772,32 @@ func TestPar2Rename_SkipsAmbiguousDuplicateHash16k(t *testing.T) {
 			t.Errorf("expected target %s to exist: %v", wantTarget, err)
 		}
 	})
+}
+
+func TestDeobfuscate_CanceledContextSkipsUnrarFallback(t *testing.T) {
+	bin := t.TempDir()
+	marker := filepath.Join(bin, "unrar-was-run")
+	fakeUnrar := "#!/bin/sh\necho ran > " + marker + "\necho 'Name: Real.Movie.Name.mkv'\n"
+	if err := os.WriteFile(filepath.Join(bin, "unrar"), []byte(fakeUnrar), 0o755); err != nil {
+		t.Fatalf("write fake unrar: %v", err)
+	}
+	t.Setenv("PATH", bin)
+
+	dir := t.TempDir()
+	// Corrupt RAR3 header forces rarengine to fail and fall back to unrar.
+	corruptRAR3 := append([]byte{0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x00}, bytes.Repeat([]byte{0xFF}, 64)...)
+	if err := os.WriteFile(filepath.Join(dir, "obfuscated.rar"), corruptRAR3, 0o600); err != nil {
+		t.Fatalf("write corrupt rar: %v", err)
+	}
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	if _, err := deobfuscate.Deobfuscate(ctx, slog.New(slog.DiscardHandler), dir, "Fallback", fsutil.SanitizeOptions{}); !errors.Is(err, context.Canceled) {
+		t.Fatalf("Deobfuscate err = %v, want context.Canceled", err)
+	}
+
+	if _, err := os.Stat(marker); err == nil {
+		t.Fatal("Deobfuscate forked unrar despite canceled context")
+	}
 }

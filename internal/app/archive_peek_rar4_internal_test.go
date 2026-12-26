@@ -12,8 +12,8 @@ import (
 // TestPeek_RAR4VolumeIsListedWithoutForkingUnrar pins that the early check
 // reads a RAR 1.5-4.x volume in pure Go: one whose members the rules exclude
 // blocks the job, and one rarengine cannot list (encrypted headers) is
-// skipped. Neither starts an `unrar` process (rarheader.Inspect would fork one,
-// with no timeout, on the single completion goroutine). A recording fake
+// skipped. Neither starts an `unrar` process (rarheader.Inspect would fork an
+// external unrar process on the single completion goroutine). A recording fake
 // `unrar` is the only one on PATH and would, if run, report a member the rules
 // exclude.
 //
