@@ -1,6 +1,7 @@
 package config
 
 import (
+	"crypto/tls"
 	"net/http/httptest"
 	"net/netip"
 	"slices"
@@ -348,8 +349,156 @@ func TestForwardedProtos(t *testing.T) {
 			for _, l := range tc.lines {
 				r.Header.Add("Forwarded", l)
 			}
-			if got := ForwardedProtos(r.Header); !slices.Equal(got, tc.want) {
-				t.Errorf("ForwardedProtos(%q) = %q; want %q", tc.lines, got, tc.want)
+			if got := forwardedProtos(r.Header); !slices.Equal(got, tc.want) {
+				t.Errorf("forwardedProtos(%q) = %q; want %q", tc.lines, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestRequestScheme(t *testing.T) {
+	t.Parallel()
+	type line struct{ name, value string }
+	priv := mustRanges(t, "192.168.0.0/16")
+
+	tests := []struct {
+		name          string
+		remoteAddr    string
+		isTLS         bool
+		lines         []line
+		ranges        []netip.Prefix
+		verifyXFF     bool
+		forwardHeader TrustedForwardHeader
+		want          string
+	}{
+		{
+			name:       "direct TLS from untrusted peer",
+			remoteAddr: "8.8.8.8:12345",
+			isTLS:      true,
+			want:       "https",
+		},
+		{
+			name:       "plain HTTP from loopback",
+			remoteAddr: "127.0.0.1:12345",
+			want:       "http",
+		},
+		{
+			name:       "trusted X-Forwarded-Proto https",
+			remoteAddr: "127.0.0.1:12345",
+			lines:      []line{{"X-Forwarded-Proto", "https"}},
+			want:       "https",
+		},
+		{
+			name:       "trusted X-Forwarded-Proto mixed case",
+			remoteAddr: "127.0.0.1:12345",
+			lines:      []line{{"X-Forwarded-Proto", "HTTPS"}},
+			want:       "https",
+		},
+		{
+			name:       "trusted X-Forwarded-Proto http",
+			remoteAddr: "127.0.0.1:12345",
+			lines:      []line{{"X-Forwarded-Proto", "http"}},
+			want:       "http",
+		},
+		{
+			name:       "trusted X-Forwarded-Proto comma-separated",
+			remoteAddr: "127.0.0.1:12345",
+			lines:      []line{{"X-Forwarded-Proto", "http, https"}},
+			want:       "https",
+		},
+		{
+			name:       "trusted X-Forwarded-Proto repeated lines",
+			remoteAddr: "127.0.0.1:12345",
+			lines:      []line{{"X-Forwarded-Proto", "http"}, {"X-Forwarded-Proto", "https"}},
+			want:       "https",
+		},
+		{
+			name:       "trusted X-Forwarded-Scheme https",
+			remoteAddr: "127.0.0.1:12345",
+			lines:      []line{{"X-Forwarded-Scheme", "https"}},
+			want:       "https",
+		},
+		{
+			name:       "trusted X-Forwarded-Scheme comma-separated",
+			remoteAddr: "127.0.0.1:12345",
+			lines:      []line{{"X-Forwarded-Scheme", "http, https"}},
+			want:       "https",
+		},
+		{
+			name:       "trusted X-Forwarded-Scheme repeated lines",
+			remoteAddr: "127.0.0.1:12345",
+			lines:      []line{{"X-Forwarded-Scheme", "http"}, {"X-Forwarded-Scheme", "https"}},
+			want:       "https",
+		},
+		{
+			name:          "trusted Forwarded proto=https",
+			remoteAddr:    "127.0.0.1:12345",
+			lines:         []line{{"Forwarded", "for=127.0.0.1;proto=https"}},
+			verifyXFF:     true,
+			forwardHeader: ForwardHeaderForwarded,
+			want:          "https",
+		},
+		{
+			name:          "trusted Forwarded repeated lines",
+			remoteAddr:    "127.0.0.1:12345",
+			lines:         []line{{"Forwarded", "for=127.0.0.1"}, {"Forwarded", "for=127.0.0.1;proto=https"}},
+			verifyXFF:     true,
+			forwardHeader: ForwardHeaderForwarded,
+			want:          "https",
+		},
+		{
+			name:       "trusted local_range peer with X-Forwarded-Proto",
+			remoteAddr: "192.168.1.10:12345",
+			lines:      []line{{"X-Forwarded-Proto", "https"}},
+			ranges:     priv,
+			want:       "https",
+		},
+		{
+			name:       "untrusted peer ignores X-Forwarded-Proto",
+			remoteAddr: "8.8.8.8:12345",
+			lines:      []line{{"X-Forwarded-Proto", "https"}},
+			want:       "http",
+		},
+		{
+			name:       "untrusted peer ignores X-Forwarded-Scheme",
+			remoteAddr: "8.8.8.8:12345",
+			lines:      []line{{"X-Forwarded-Scheme", "https"}},
+			want:       "http",
+		},
+		{
+			name:          "untrusted peer ignores Forwarded",
+			remoteAddr:    "8.8.8.8:12345",
+			lines:         []line{{"Forwarded", "for=127.0.0.1;proto=https"}},
+			verifyXFF:     true,
+			forwardHeader: ForwardHeaderForwarded,
+			want:          "http",
+		},
+		{
+			name:       "untrusted XFF hop ignores X-Forwarded-Proto",
+			remoteAddr: "127.0.0.1:12345",
+			lines: []line{
+				{"X-Forwarded-For", "127.0.0.1"},
+				{"X-Forwarded-For", "203.0.113.9"},
+				{"X-Forwarded-Proto", "https"},
+			},
+			verifyXFF: true,
+			want:      "http",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			r := httptest.NewRequest("GET", "http://localhost/", nil)
+			r.RemoteAddr = tc.remoteAddr
+			if tc.isTLS {
+				r.TLS = &tls.ConnectionState{}
+			}
+			for _, l := range tc.lines {
+				r.Header.Add(l.name, l.value)
+			}
+			if got := RequestScheme(r, tc.ranges, tc.verifyXFF, tc.forwardHeader); got != tc.want {
+				t.Errorf("RequestScheme() = %q; want %q", got, tc.want)
 			}
 		})
 	}

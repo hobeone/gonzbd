@@ -804,6 +804,18 @@ func TestRequestScheme_RepeatedForwardingLines(t *testing.T) {
 			want:  "https",
 		},
 		{
+			name:  "https on the second X-Forwarded-Proto line",
+			cfg:   AuthConfig{},
+			lines: []line{{"X-Forwarded-Proto", "http"}, {"X-Forwarded-Proto", "https"}},
+			want:  "https",
+		},
+		{
+			name:  "https on the second X-Forwarded-Scheme line",
+			cfg:   AuthConfig{},
+			lines: []line{{"X-Forwarded-Scheme", "http"}, {"X-Forwarded-Scheme", "https"}},
+			want:  "https",
+		},
+		{
 			name:  "proto in a non-last Forwarded element",
 			cfg:   fwd,
 			lines: []line{{"Forwarded", "for=127.0.0.1;proto=https, for=127.0.0.1"}},

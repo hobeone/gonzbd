@@ -289,7 +289,11 @@ func serveMode(configPath, listenOverride, logLevelsOverride, pidPath string, ve
 		}
 		return trusted
 	}
-	webHandler, err := web.Handler(apiSrv.SessionKey, trustedFn)
+	schemeFn := func(r *http.Request) string {
+		gen := cfg.GetGeneral()
+		return config.RequestScheme(r, gen.TrustedRanges(), gen.VerifyXFFHeader, gen.TrustedForwardHeader)
+	}
+	webHandler, err := web.Handler(apiSrv.SessionKey, trustedFn, schemeFn)
 	if err != nil {
 		return fmt.Errorf("web handler: %w", err)
 	}
