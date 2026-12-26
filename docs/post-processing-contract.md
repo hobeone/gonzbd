@@ -710,7 +710,9 @@ A DirectUnpack success does not bypass `repair`. It shows only that the RAR sets
    takes before it restores its directory), so of two callers that chose one
    name concurrently, only one is admitted. `AddJob` and `Application.RenameJob` (the API's rename)
    choose a name with `uniqueName` and `jobNameTaken`, which also rejects a
-   name with something on disk under it, and choose again when the
+   name with something on disk under it (including `_FAILED_<name>` in the
+   download directory, `postproc.FailedDir`, so a repost cannot collide with a
+   failed attempt on retry or on its own failure), and choose again when the
    dispatcher refuses it (`claimJobName`). The same check also refuses, at
    every one of those doors, an empty name, `.`, `..`, a separator and NUL:
    `filepath.Join` cleans the joined path, so a name like `a/../../etc`

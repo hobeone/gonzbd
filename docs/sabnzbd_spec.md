@@ -871,7 +871,7 @@ Error:
 | `queue` | `start`, `limit`, `search`, `nzo_ids` | Queue object | Get queue; no sub-action |
 | `queue` + `name=delete` | `value=nzo_id[,...]` | status | Delete job(s) |
 | `queue` + `name=delete_nzf` | `value=nzo_id`, `value2=nzf_id` | status | Delete file from job — **NOT IMPLEMENTED** |
-| `queue` + `name=rename` | `value=nzo_id`, `value2=name`, `value3=password` | status | Rename job. The name is the job's download directory, so it is sanitised with ingest's folder-name sanitiser (not its spam-prefix cleanup) and made unique (another queued job's name, or one on disk, gets a `.1` suffix); a name that trims to nothing, `.` or `..` answers 400; a job whose download has begun answers 409, because the rename moves no files |
+| `queue` + `name=rename` | `value=nzo_id`, `value2=name`, `value3=password` | status | Rename job. The name is the job's download directory, so it is sanitised with ingest's folder-name sanitiser (not its spam-prefix cleanup) and made unique (another queued job's name, one on disk, or `_FAILED_<name>` in the download directory gets a `.1` suffix); a name that trims to nothing, `.` or `..` answers 400; a job whose download has begun answers 409, because the rename moves no files |
 | `queue` + `name=pause` | `value=nzo_id` | status | Pause specific job |
 | `queue` + `name=resume` | `value=nzo_id` | status | Resume specific job |
 | `queue` + `name=priority` | `value=nzo_id`, `value2=priority` | status, nzo_ids, position | Change priority. Default (-100) resolves through the job's category; Paused (-2) pauses the job and keeps its priority (§4.2); Repair (3), Stop (-4) and undefined values answer 400. `position` is the job's index in the queue listing after the change |

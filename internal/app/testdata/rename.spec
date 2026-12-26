@@ -1,5 +1,5 @@
 pkg ./internal/app/
-run TestRenameJob_
+run TestRenameJob_|TestAddJob_AvoidsExistingFailedDir
 
 [a name of only dots and spaces is accepted]
 file internal/app/rename.go
@@ -31,6 +31,14 @@ file internal/app/rename.go
 	if _, err := os.Lstat(filepath.Join(gen.DownloadDir, name)); err == nil {
 --- replace
 	if _, err := os.Lstat(filepath.Join(gen.DownloadDir, name)); false && err == nil {
+--- end
+
+[a _FAILED_ directory on disk counts as free]
+file internal/app/rename.go
+--- anchor
+	if _, err := os.Lstat(postproc.FailedDir(filepath.Join(gen.DownloadDir, name))); err == nil {
+--- replace
+	if _, err := os.Lstat(postproc.FailedDir(filepath.Join(gen.DownloadDir, name))); false && err == nil {
 --- end
 
 [renaming to its own name renames it away]
