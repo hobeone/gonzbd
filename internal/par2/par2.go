@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"os/exec"
@@ -282,6 +283,28 @@ func IsPar2Name(name string) bool {
 	return strings.EqualFold(filepath.Ext(name), ".par2")
 }
 
+// readPar2SetID reads the 16-byte recovery set ID from the first PAR2 packet
+// header in path. Returns ok=false if the file cannot be read or does not start
+// with a PAR2 packet magic.
+func readPar2SetID(path string) (id [16]byte, ok bool) {
+	f, err := os.Open(path) //nolint:gosec // path is a directory entry returned by os.ReadDir
+	if err != nil {
+		return id, false
+	}
+	defer f.Close() //nolint:errcheck // read-only header probe
+	var hdr [48]byte
+	if _, err := io.ReadFull(f, hdr[:]); err != nil {
+		return id, false
+	}
+	if string(hdr[0:8]) != "PAR2\x00PKT" {
+		return id, false
+	}
+	copy(id[:], hdr[32:48])
+	return id, true
+}
+
+var singleNumberVolSuffixRE = regexp.MustCompile(`(?i)\.vol-\d+$`)
+
 // FindPar2Files scans dir for .par2 files and groups them into Sets.
 // Files that are not .par2 files are ignored.  Returns an empty slice (not an
 // error) when no par2 files are found.  The returned slice is ordered by set
@@ -301,17 +324,47 @@ func FindPar2Files(dir string, opts ...ParseOptions) ([]Set, error) {
 	}
 
 	volDashIndexStems := findVolDashIndexStems(entries)
+	// Also record each candidate file's PAR2 SetID so a ".vol-NN.par2" index
+	// whose ".vol...par2" volumes are still deferred (not on disk yet) stays in
+	// its own Set instead of merging with another ".vol-NN.par2" index or a
+	// different SetID's base set.
+	setIDsByGroup := make(map[string]map[[16]byte]int)
+	entrySetID := make(map[string][16]byte, len(entries))
+	entryHasSetID := make(map[string]bool, len(entries))
+	for _, path := range entries {
+		base := filepath.Base(path)
+		if id, ok := readPar2SetID(path); ok {
+			entrySetID[path] = id
+			entryHasSetID[path] = true
+			grp := setName(base)
+			if setIDsByGroup[grp] == nil {
+				setIDsByGroup[grp] = make(map[[16]byte]int)
+			}
+			setIDsByGroup[grp][id]++
+		}
+	}
+
 	byName := make(map[string]*Set)
 
 	for _, path := range entries {
 		base := filepath.Base(path)
 		ext := filepath.Ext(base)
-		stemLower := strings.ToLower(base[:len(base)-len(ext)])
+		stem := base[:len(base)-len(ext)]
+		stemLower := strings.ToLower(stem)
 		_, isVolDashIndex := volDashIndexStems[stemLower]
 
 		name := setName(base)
+		if !isVolDashIndex && singleNumberVolSuffixRE.MatchString(stem) && entryHasSetID[path] {
+			// If this candidate group contains more than one distinct SetID,
+			// treat this .vol-NN.par2 as its own set index rather than merging
+			// unrelated sets (e.g. Manga.Vol-01.par2 and Manga.Vol-02.par2
+			// when their .vol...par2 recovery volumes are deferred on demand).
+			if len(setIDsByGroup[name]) > 1 {
+				isVolDashIndex = true
+			}
+		}
 		if isVolDashIndex {
-			name = base[:len(base)-len(ext)]
+			name = stem
 		}
 
 		s, ok := byName[name]

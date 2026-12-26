@@ -560,6 +560,35 @@ func (m *mockHandler) Enabled(ctx context.Context, level slog.Level) bool {
 	return m.enabled
 }
 
+func TestFindPar2Files_VolDashIndexOnlyDifferentSetIDs(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+
+	writeIndex := func(name string, setID [16]byte) {
+		pkt := buildPacket(setID, typeMain, buildMainBody(testSliceSize))
+		if err := os.WriteFile(filepath.Join(dir, name), pkt, 0o600); err != nil {
+			t.Fatalf("write %s: %v", name, err)
+		}
+	}
+	// Only index files on disk (on_demand_par2 holds back .vol...par2).
+	writeIndex("Manga.Vol-01.par2", [16]byte{1, 1, 1, 1})
+	writeIndex("Manga.Vol-02.par2", [16]byte{2, 2, 2, 2})
+
+	sets, err := FindPar2Files(dir)
+	if err != nil {
+		t.Fatalf("FindPar2Files: %v", err)
+	}
+	if len(sets) != 2 {
+		t.Fatalf("expected 2 separate sets for distinct SetIDs, got %d: %+v", len(sets), sets)
+	}
+	if sets[0].Name != "Manga.Vol-01" || filepath.Base(sets[0].MainFile) != "Manga.Vol-01.par2" {
+		t.Errorf("unexpected set[0]: %+v", sets[0])
+	}
+	if sets[1].Name != "Manga.Vol-02" || filepath.Base(sets[1].MainFile) != "Manga.Vol-02.par2" {
+		t.Errorf("unexpected set[1]: %+v", sets[1])
+	}
+}
+
 func (m *mockHandler) Handle(ctx context.Context, r slog.Record) error {
 	m.handled = append(m.handled, r)
 	return nil
