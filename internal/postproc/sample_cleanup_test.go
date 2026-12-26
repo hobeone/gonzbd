@@ -112,6 +112,66 @@ func TestSampleCleanup_DeletesMatchingFiles(t *testing.T) {
 	}
 }
 
+func TestSampleCleanup_RemovesEmptiedDirs(t *testing.T) {
+	t.Parallel()
+	job := makeTestJob(t, "sample-dir")
+
+	touchFile(t, filepath.Join(job.DownloadDir, "release.mkv"))
+	touchFile(t, filepath.Join(job.DownloadDir, "Sample", "release-sample.mkv"))
+	touchFile(t, filepath.Join(job.DownloadDir, "Nested", "Deep", "deep-sample.mkv"))
+	touchFile(t, filepath.Join(job.DownloadDir, "Extras", "extra-sample.mkv"))
+	touchFile(t, filepath.Join(job.DownloadDir, "Extras", "interview.mkv"))
+
+	stage := NewSampleCleanupStage()
+	if err := stage.Run(context.Background(), job); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+
+	for _, gone := range []string{
+		filepath.Join(job.DownloadDir, "Sample"),
+		filepath.Join(job.DownloadDir, "Nested", "Deep"),
+		filepath.Join(job.DownloadDir, "Nested"),
+	} {
+		if _, err := os.Stat(gone); !os.IsNotExist(err) {
+			t.Errorf("%s should be removed once emptied, stat err = %v", gone, err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(job.DownloadDir, "Extras", "interview.mkv")); err != nil {
+		t.Errorf("non-empty Extras/ should survive: %v", err)
+	}
+}
+
+func TestSampleCleanup_DoesNotPruneWhenNothingRemoved(t *testing.T) {
+	t.Parallel()
+	job := makeTestJob(t, "no-prune-on-fail")
+
+	emptyDir := filepath.Join(job.DownloadDir, "Empty")
+	if err := os.MkdirAll(emptyDir, 0o750); err != nil {
+		t.Fatalf("MkdirAll: %v", err)
+	}
+	lockedDir := filepath.Join(job.DownloadDir, "Locked")
+	touchFile(t, filepath.Join(job.DownloadDir, "release.mkv"))
+	touchFile(t, filepath.Join(lockedDir, "release-sample.mkv"))
+
+	// Make only Locked/ non-writable so removing release-sample.mkv fails while
+	// DownloadDir stays writable (so Empty/ would be removed if pruning ran).
+	if err := os.Chmod(lockedDir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		_ = os.Chmod(lockedDir, 0o755)
+	}()
+
+	stage := NewSampleCleanupStage()
+	if err := stage.Run(context.Background(), job); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+
+	if _, err := os.Stat(emptyDir); err != nil {
+		t.Errorf("Empty/ should survive when no sample was removed, stat err = %v", err)
+	}
+}
+
 // TestSampleCleanup_FalsePositiveGuard mirrors SABnzbd's behaviour:
 // when every file in the workdir matches the sample pattern, refuse to
 // delete anything (the whole release was probably distributed as a

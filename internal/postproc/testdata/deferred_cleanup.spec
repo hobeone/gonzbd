@@ -255,10 +255,12 @@ file internal/postproc/stage_finalize.go
 file internal/postproc/stage_finalize.go
 --- anchor
 	if isPending != nil && isPending(src) {
+		*skipped = true
 		return nil
 	}
 --- replace
 	if false && isPending != nil && isPending(src) {
+		*skipped = true
 		return nil
 	}
 --- end
