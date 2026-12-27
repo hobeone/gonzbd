@@ -373,19 +373,10 @@ else
     MUTATE_GCFLAGS_ARGS=()
     if [ -n "${MUTATE_GCFLAGS+x}" ]; then MUTATE_GCFLAGS_ARGS=(-gcflags "$MUTATE_GCFLAGS"); fi
 
-    WORKTREE_BASE=$(mktemp -d -t gonzbd-mutate-wt.XXXXXX)
-    echo "$$" > "$WORKTREE_BASE/owner.pid"
-    mkdir -p "$WORKTREE_BASE/logs"
-
-    QUEUE_IDX_FILE="$WORKTREE_BASE/queue.idx"
-    QUEUE_LOCK="$WORKTREE_BASE/queue.lock"
-    RESULTS_FILE="$WORKTREE_BASE/results.txt"
-    echo 0 > "$QUEUE_IDX_FILE"
-    touch "$QUEUE_LOCK" "$RESULTS_FILE"
-
     # Partition heavy specs into chunks to eliminate tail stragglers and minimize makespan.
-    # Chunk 1 runs the unmutated baseline (+2 baseline overhead); chunks 2..M pass -skip-baseline
-    # since chunk 1 verifies the unmutated package passes and ranNothing is false.
+    # All jobs pass -skip-baseline because the pre-sweep baseline below verifies
+    # every distinct (pkg, tags, run) filter unmutated, at its tightest spec
+    # timeout, in wt-0 before workers start.
     MAX_CHUNK_MUTATIONS="${MUTATE_MAX_CHUNK:-5}"
     if ! [[ "$MAX_CHUNK_MUTATIONS" =~ ^[0-9]+$ ]] || [ "$MAX_CHUNK_MUTATIONS" -lt 1 ]; then
         echo -e "${RED}ERROR: MUTATE_MAX_CHUNK must be a positive integer, got '$MAX_CHUNK_MUTATIONS'${NC}" >&2
@@ -405,15 +396,14 @@ else
         esac
         if [ "$mut_count" -le "$MAX_CHUNK_MUTATIONS" ]; then
             ALL_ITEMS+=("$s")
-            QUEUE_ITEMS+=("$(( (mut_count + 2) * pkg_weight )) $s")
+            QUEUE_ITEMS+=("$(( mut_count * pkg_weight )) $s")
         else
             chunks=$(( (mut_count + MAX_CHUNK_MUTATIONS - 1) / MAX_CHUNK_MUTATIONS ))
             chunk_size=$(( (mut_count + chunks - 1) / chunks ))
             for ((c=1; c<=chunks; c++)); do
                 item="$s:$c/$chunks"
                 ALL_ITEMS+=("$item")
-                b_overhead=$(( c == 1 ? 2 : 0 ))
-                QUEUE_ITEMS+=("$(( (chunk_size + b_overhead) * pkg_weight )) $item")
+                QUEUE_ITEMS+=("$(( chunk_size * pkg_weight )) $item")
             done
         fi
     done
@@ -422,7 +412,15 @@ else
     NUM_JOBS=${#ALL_ITEMS[@]}
     if [ "$WORKERS" -gt "$NUM_JOBS" ]; then WORKERS="$NUM_JOBS"; fi
 
-    echo "Running $NUM_SPECS mutation specs ($NUM_JOBS parallel jobs) across $WORKERS git worktrees..."
+    WORKTREE_BASE=$(mktemp -d -t gonzbd-mutate-wt.XXXXXX)
+    echo "$$" > "$WORKTREE_BASE/owner.pid"
+    mkdir -p "$WORKTREE_BASE/logs"
+
+    QUEUE_IDX_FILE="$WORKTREE_BASE/queue.idx"
+    QUEUE_LOCK="$WORKTREE_BASE/queue.lock"
+    RESULTS_FILE="$WORKTREE_BASE/results.txt"
+    echo 0 > "$QUEUE_IDX_FILE"
+    touch "$QUEUE_LOCK" "$RESULTS_FILE"
 
     # Create snapshot commit from a temporary index
     SNAP_INDEX=$(mktemp -t gonzbd-index.XXXXXX)
@@ -433,7 +431,45 @@ else
     rm -f "$SNAP_INDEX"
     SNAP_INDEX=""
 
-    for ((w=0; w<WORKERS; w++)); do
+    # Create wt-0 first and run the pre-sweep baseline inside it so the baseline
+    # verifies the exact snapshot tree (including newly tracked files and ui/dist)
+    # under the workers' GOMAXPROCS, -gcflags, -parallel, and per-spec timeouts,
+    # without locking the main checkout. (Machine load from concurrent mutation
+    # workers still differs slightly from the pre-sweep baseline.)
+    wt0="$WORKTREE_BASE/wt-0"
+    git worktree add -q --detach "$wt0" "$SNAP_COMMIT"
+    if [ -d "$REPO_ROOT/ui/dist" ]; then
+        cp -a "$REPO_ROOT/ui/dist" "$wt0/ui/dist"
+    fi
+
+    echo -e "\nRunning Mutation Pre-Sweep Baseline..."
+    set -m
+    (
+        cd "$wt0"
+        exec "$MUTATE_BIN" -baseline \
+            -parallel "$TEST_PARALLEL" \
+            -jobs "$WORKERS" \
+            -test-procs "${MUTATE_GOMAXPROCS:-$WORKER_PROCS}" \
+            "${MUTATE_GCFLAGS_ARGS[@]}" \
+            "${SPECS[@]}"
+    ) &
+    baseline_pid=$!
+    PIDS=("$baseline_pid")
+    set +m
+    baseline_status=0
+    wait "$baseline_pid" || baseline_status=$?
+    PIDS=()
+    if [ "$baseline_status" -ne 0 ]; then
+        echo -e "${RED}ERROR: mutation pre-sweep baseline failed.${NC}" >&2
+        cleanup_mutate
+        trap - EXIT INT TERM
+        exit 1
+    fi
+    echo -e "${GREEN}✓ Mutation Pre-Sweep Baseline Passed${NC}"
+
+    echo "Running $NUM_SPECS mutation specs ($NUM_JOBS parallel jobs) across $WORKERS git worktrees..."
+
+    for ((w=1; w<WORKERS; w++)); do
         wt="$WORKTREE_BASE/wt-$w"
         git worktree add -q --detach "$wt" "$SNAP_COMMIT"
         if [ -d "$REPO_ROOT/ui/dist" ]; then
@@ -471,10 +507,6 @@ else
                 CHUNK_ARGS=()
                 if [ -n "$chunk" ]; then
                     CHUNK_ARGS=(-chunk "$chunk")
-                    k="${chunk%%/*}"
-                    if [ "$k" -gt 1 ] 2>/dev/null; then
-                        CHUNK_ARGS+=(-skip-baseline)
-                    fi
                 fi
                 log_file="$WORKTREE_BASE/logs/$(echo "$item" | tr '/:' '__').log"
                 # -q gives a passing spec one `ok` line and a failing one its
@@ -482,7 +514,7 @@ else
                 # printed with one cat, which keeps workers' lines apart in the
                 # common case of a short `ok` line. It is not atomic: a long
                 # log, or the FAILED header followed by the log, can interleave.
-                if "$MUTATE_BIN" -q -parallel "$TEST_PARALLEL" "${CHUNK_ARGS[@]}" "${MUTATE_GCFLAGS_ARGS[@]}" -skip-runfilter "$spec" >"$log_file" 2>&1; then
+                if "$MUTATE_BIN" -q -parallel "$TEST_PARALLEL" "${CHUNK_ARGS[@]}" "${MUTATE_GCFLAGS_ARGS[@]}" -skip-baseline -skip-runfilter "$spec" >"$log_file" 2>&1; then
                     cat "$log_file"
                     echo "$item PASSED" >> "$RESULTS_FILE"
                 else

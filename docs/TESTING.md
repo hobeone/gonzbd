@@ -41,8 +41,12 @@ quality gates).
   `scripts/mutate` (default `3/4 * NUM_CPUS`, clamped to 4..16).
 - `MUTATE_MAX_CHUNK=<n>`: Maximum mutations per chunk (default 5).
   Heavy specs are partitioned into chunks to eliminate tail stragglers and
-  balance makespan across workers. Chunk 1 verifies the unmutated baseline;
-  chunks 2..M pass `-skip-baseline` to avoid redundant baseline runs.
+  balance makespan across workers. Before launching workers, `scripts/mutate
+  -baseline` runs inside the snapshot worktree (`wt-0`), compiles each unique
+  `(pkg, tags)` once with `go test -c` under the workers' `-gcflags`, and
+  executes every distinct `run` filter unmutated with its tightest spec timeout,
+  `-parallel`, and worker `GOMAXPROCS`, allowing every worker job to pass
+  `-skip-baseline`.
 - `MUTATE_GOMAXPROCS=<n>`: `GOMAXPROCS` for each mutation worker process
   (default 2 on >=24 cores, 1 otherwise). On <24 core hosts, `GOMAXPROCS=1`
   guarantees total worker concurrency stays strictly within physical core

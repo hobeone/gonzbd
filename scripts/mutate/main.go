@@ -104,12 +104,13 @@
 // non-blocking flock (runlock.go) on `git rev-parse --git-path
 // gonzbd-mutate.lock` (inside the tree's own git dir, so it does not depend
 // on TMPDIR; a root that is not a git checkout uses a file inside root), and
-// a refused run exits 2 with a message naming the lock file. -check,
-// -check-all and -affected only read, so they never take it. The key is the
-// tree, not the repository: sibling worktrees do not block each other, which
-// is what lets scripts/run_tests.sh run one worker per worktree in parallel.
-// The kernel releases an flock when the process dies, so a killed run leaves
-// no stale lock.
+// a refused run exits 2 with a message naming the lock file. -baseline and
+// -baseline-all also take the lock so they cannot test a tree while another
+// run is mutating it. -check, -check-all and -affected only read static files,
+// so they never take it. The key is the tree, not the repository: sibling
+// worktrees do not block each other, which is what lets scripts/run_tests.sh
+// run one worker per worktree in parallel. The kernel releases an flock when
+// the process dies, so a killed run leaves no stale lock.
 //
 // # The wait budget
 //
@@ -225,7 +226,8 @@ func (sp *spec) runFor(m mutation) string {
 // declaration order: the spec's top-level `run` followed by any per-mutation
 // `run` override in mutations whose selected tests are not already covered by
 // the top-level `run`. Callers pass the full, unchunked mutation slice so
-// chunk 1 verifies overrides in later chunks that run with -skip-baseline.
+// chunk 1 (or `-baseline`) verifies overrides in chunks that run with
+// `-skip-baseline`.
 //
 // Do not combine them into a single `a|b` pattern: `go test` splits -run on
 // unbracketed `/`, so a union of subtest filters is not expressible as a
@@ -309,8 +311,14 @@ func main() {
 		"match zero or several sites, without running any test")
 	checkAll := flag.Bool("check-all", false, "like -check, but discovers every spec belonging to this "+
 		"checkout with git ls-files instead of taking spec paths as arguments")
+	baseline := flag.Bool("baseline", false, "compile each package once and verify every unmutated baseline filter "+
+		"across the given spec(s) so a sweep can pass -skip-baseline to every worker")
+	baselineAll := flag.Bool("baseline-all", false, "like -baseline, but discovers every spec belonging to this "+
+		"checkout with git ls-files instead of taking spec paths as arguments")
+	jobs := flag.Int("jobs", 0, "concurrent test binary executions for -baseline/-baseline-all (0 uses GOMAXPROCS)")
+	testProcs := flag.Int("test-procs", 0, "GOMAXPROCS for test binaries executed by -baseline/-baseline-all (0 inherits host GOMAXPROCS)")
 	skipRunfilter := flag.Bool("skip-runfilter", false, "skip pre-flight check for dead test names in run filter (used when pre-checked by -check-all)")
-	skipBaseline := flag.Bool("skip-baseline", false, "skip unmutated baseline test run (used when verified by chunk 1 or caller)")
+	skipBaseline := flag.Bool("skip-baseline", false, "skip unmutated baseline test run (used when pre-verified by -baseline or chunk 1)")
 	parallel := flag.Int("parallel", 0, "pass -parallel N to go test (0 keeps go test's default, GOMAXPROCS)")
 	gcflags := flag.String("gcflags", "-N -l", "pass -gcflags to go test; the default compiles the package under test "+
 		"unoptimized, which is faster to rebuild once per mutation (empty passes nothing)")
@@ -320,12 +328,22 @@ func main() {
 	flag.Usage = usage
 	flag.Parse()
 
-	if *verbose && *quiet {
-		fmt.Fprintln(os.Stderr, "mutate: -v and -q contradict each other; pass one")
-		os.Exit(2)
-	}
-	if *parallel < 0 {
-		fmt.Fprintln(os.Stderr, "mutate: -parallel must not be negative")
+	if err := validateFlags(cliFlags{
+		verbose:       *verbose,
+		quiet:         *quiet,
+		check:         *check,
+		checkAll:      *checkAll,
+		baseline:      *baseline,
+		baselineAll:   *baselineAll,
+		affected:      *affected,
+		skipRunfilter: *skipRunfilter,
+		skipBaseline:  *skipBaseline,
+		chunk:         *chunk,
+		parallel:      *parallel,
+		jobs:          *jobs,
+		testProcs:     *testProcs,
+	}); err != nil {
+		fmt.Fprintf(os.Stderr, "mutate: %v\n", err)
 		os.Exit(2)
 	}
 
@@ -375,6 +393,36 @@ func main() {
 			os.Exit(2)
 		}
 		os.Exit(runCheck(root, flag.Args(), flag.Args()))
+	case *baselineAll:
+		if flag.NArg() != 0 {
+			fmt.Fprintln(os.Stderr, "mutate: -baseline-all takes no spec arguments; it discovers them itself")
+			os.Exit(2)
+		}
+		specs, err := discoverSpecs(root)
+		if err != nil {
+			fatal("%v", err)
+		}
+		abs := make([]string, len(specs))
+		for i, s := range specs {
+			abs[i] = filepath.Join(root, s)
+		}
+		os.Exit(runBaseline(root, specs, abs, baselineOpts{
+			parallel:  *parallel,
+			gcflags:   *gcflags,
+			jobs:      *jobs,
+			testProcs: *testProcs,
+		}))
+	case *baseline:
+		if flag.NArg() == 0 {
+			flag.Usage()
+			os.Exit(2)
+		}
+		os.Exit(runBaseline(root, flag.Args(), flag.Args(), baselineOpts{
+			parallel:  *parallel,
+			gcflags:   *gcflags,
+			jobs:      *jobs,
+			testProcs: *testProcs,
+		}))
 	default:
 		if flag.NArg() != 1 {
 			flag.Usage()
@@ -437,9 +485,9 @@ func runSpec(root, path string, opts runOpts) int {
 	// The baseline runs first and unmutated. Every verdict below is a claim
 	// about what the mutation changed, and that claim is empty if the test was
 	// not passing to begin with. Every distinct effective -run filter across
-	// allMutations (not just the current chunk's slice, since chunks 2..M run
-	// with -skip-baseline in run_tests.sh) is checked so a block override
-	// cannot point at an already-failing or non-matching test.
+	// allMutations (not just the current chunk's slice, since callers may run
+	// chunks 2..M with -skip-baseline) is checked so a block override cannot
+	// point at an already-failing or non-matching test.
 	if !opts.skipBaseline {
 		var listed []string
 		if l, lerr := listTests(root, sp); lerr == nil {
@@ -1272,6 +1320,8 @@ func usage() {
 	fmt.Fprintf(os.Stderr, `usage: go run ./scripts/mutate [-v | -q] [-parallel N] [-gcflags FLAGS] [-chunk K/M] <spec-file>
        go run ./scripts/mutate -check <spec-file>...
        go run ./scripts/mutate -check-all
+       go run ./scripts/mutate -baseline [-parallel N] [-gcflags FLAGS] [-jobs N] [-test-procs N] <spec-file>...
+       go run ./scripts/mutate -baseline-all [-parallel N] [-gcflags FLAGS] [-jobs N] [-test-procs N]
        go run ./scripts/mutate -affected REF
 
 Runs AGENTS.md's observed red check: apply each mutation, require the test to
@@ -1281,8 +1331,16 @@ fail, restore the file. Exits non-zero unless every mutation is KILLED.
 chunks (1-based, e.g. 1/3, 2/3, 3/3). This allows large specs to be partitioned
 and executed across parallel workers without altering the spec file.
 
--skip-baseline skips the unmutated baseline test run. Used when chunk 1 or the
-caller has already verified that the unmutated test passes and matches real tests.
+-skip-baseline skips the unmutated baseline test run. Used when -baseline,
+-baseline-all, or chunk 1 has already verified that the unmutated tests pass
+and match real tests.
+
+-baseline compiles each unique (pkg, tags) once with 'go test -c' under the
+requested -gcflags and runs the compiled test binary once per distinct
+effective -run filter (using the tightest spec timeout for each filter,
+GONZBD_TEST_WAIT=3s, -parallel N, and -test-procs N for GOMAXPROCS).
+-jobs N bounds concurrent binary executions (default GOMAXPROCS).
+-baseline-all discovers every spec in the checkout with git ls-files.
 
 -parallel N passes -parallel N to the go test runs that execute tests: the
 baseline, each mutation and the package-wide re-runs. Left unset,
