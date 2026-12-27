@@ -9,6 +9,7 @@ run Test(RemoveJob_DuringTheDirectUnpackWait_PostProcessingDoesNotRun|RemoveJob_
 
 [the hand-over ignores the removal mark]
 file internal/app/postproc_admission.go
+run ^TestPostProcAdmissions_HandOverRefusesARemovedInstance$
 --- anchor
 	if !ok || t.wasRemoved(j) {
 --- replace
@@ -17,6 +18,7 @@ file internal/app/postproc_admission.go
 
 [the enqueue hands over a job the hand-over refused]
 file internal/app/app.go
+run ^TestEnqueuePostProc_RemovedBeforeItsHandOver_ReleasesTheJob$
 --- anchor
 		if !ok {
 			// A RemoveJob took the job.
@@ -27,6 +29,7 @@ file internal/app/app.go
 
 [a refused hand-over only ends the admission, leaving the launch claim held]
 file internal/app/app.go
+run ^TestEnqueuePostProc_RemovedBeforeItsHandOver_ReleasesTheJob$
 --- anchor
 			app.finalizer.cancelled(&postproc.Job{Job: j})
 			return
@@ -37,6 +40,7 @@ file internal/app/app.go
 
 [a refused hand-over keeps its admission and its claim]
 file internal/app/app.go
+run ^TestEnqueuePostProc_RemovedBeforeItsHandOver_ReleasesTheJob$
 --- anchor
 			app.finalizer.cancelled(&postproc.Job{Job: j})
 			return
@@ -46,6 +50,7 @@ file internal/app/app.go
 
 [RemoveJob does not withdraw the admission]
 file internal/app/app.go
+run ^TestRemoveJob_DuringTheDirectUnpackWait_PostProcessingDoesNotRun$
 --- anchor
 	app.postProcAdmissions.withdraw(j)
 --- replace
@@ -54,6 +59,7 @@ file internal/app/app.go
 
 [withdraw does not close the removal channel]
 file internal/app/postproc_admission.go
+run ^TestRemoveJob_InterruptsTheDirectUnpackWait$
 --- anchor
 		close(cur.removed)
 --- replace
@@ -62,6 +68,7 @@ file internal/app/postproc_admission.go
 
 [beginWait hands the wait no removal channel]
 file internal/app/postproc_admission.go
+run ^TestRemoveJob_InterruptsTheDirectUnpackWait$
 --- anchor
 	return cur.removed, cur.busy
 --- replace
@@ -70,6 +77,7 @@ file internal/app/postproc_admission.go
 
 [the DirectUnpack wait ignores a removal]
 file internal/app/app.go
+run ^TestAwaitDirectUnpackOrAbort_RemovalAbortsAndContinues$
 --- anchor
 	case <-removed:
 		du.Abort()
@@ -84,6 +92,7 @@ file internal/app/app.go
 
 [a removal skips the hand-over as a shutdown does]
 file internal/app/app.go
+run ^TestAwaitDirectUnpackOrAbort_RemovalAbortsAndContinues$
 --- anchor
 	case <-removed:
 		du.Abort()
@@ -98,6 +107,7 @@ file internal/app/app.go
 
 [withdraw does not wait out the step in progress]
 file internal/app/postproc_admission.go
+run ^TestPostProcAdmissions_WithdrawWaitsOutAStep$
 --- anchor
 	if busy != nil {
 		<-busy
@@ -108,6 +118,7 @@ file internal/app/postproc_admission.go
 
 [the DirectUnpack wait is not a step withdraw waits for]
 file internal/app/app.go
+run ^TestRemoveJob_WaitsForTheDirectUnpackToStop$
 --- anchor
 	removed, wait := app.postProcAdmissions.beginWait(j)
 --- replace
@@ -117,6 +128,7 @@ file internal/app/app.go
 
 [the wait step ends before the unpacker has stopped]
 file internal/app/app.go
+run ^TestRemoveJob_WaitsForTheDirectUnpackToStop$
 --- anchor
 			finished := awaitDirectUnpackOrAbort(app.ctx, removed, du)
 			app.postProcAdmissions.endStep(j, wait)
@@ -133,6 +145,7 @@ file internal/app/app.go
 
 [endStep does not release a waiting withdraw]
 file internal/app/postproc_admission.go
+run ^TestPostProcAdmissions_WithdrawWaitsOutAStep$
 --- anchor
 		close(cur.busy)
 		cur.busy = nil
@@ -142,6 +155,7 @@ file internal/app/postproc_admission.go
 
 [endStep ends whatever step is current, not its own]
 file internal/app/postproc_admission.go
+run ^TestPostProcAdmissions_AStaleTokenEndsNoStep$
 --- anchor
 	if cur, ok := a.jobs[j]; ok && token != nil && cur.busy == token {
 --- replace
@@ -150,6 +164,7 @@ file internal/app/postproc_admission.go
 
 [release leaves a waiting withdraw waiting]
 file internal/app/postproc_admission.go
+run ^TestPostProcAdmissions_WithdrawWaitsOutAStep$
 --- anchor
 	if cur, ok := a.jobs[j]; ok && cur.busy != nil {
 		close(cur.busy)

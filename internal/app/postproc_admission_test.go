@@ -45,16 +45,17 @@ func admittedApp(t *testing.T, stage gatedStage) (*Application, *job.Job) {
 //
 // finalize does not report when persistAndCommit returns an error (including
 // errFinalizedJobRemoved and errFinalizedJobSuperseded), when a held-volumes
-// retry takes over, or when the PostProcComplete buffer is full. The wait has
-// no deadline of its own, so each of those hangs until the test binary's
-// timeout, whose goroutine dump names the stuck wait.
+// retry takes over, or when the PostProcComplete buffer is full. The wait is
+// bounded by lrWaitDeadline (lrWaitBudget normally, GONZBD_TEST_WAIT under
+// mutate, clamped to t.Deadline()) so a missing completion fails promptly
+// instead of waiting for the test binary's timeout.
 //
 // It is for an Application running one job: PostProcComplete is one shared
 // channel, so a report for another job is consumed here and cannot be waited
 // for afterwards. It fails the test instead of discarding the report.
 func awaitPostProcComplete(t *testing.T, application *Application, id string) {
 	t.Helper()
-	c := <-application.PostProcComplete()
+	c := lrAwait(t, "PostProcComplete for job "+id, application.PostProcComplete())
 	if c.JobID != id {
 		t.Fatalf("PostProcComplete reported job %q while waiting for %q", c.JobID, id)
 	}

@@ -193,19 +193,19 @@ func (a *lrApp) deliver(t *testing.T, j *job.Job, art int) {
 // that load on the machine does not exhaust it.
 const lrWaitBudget = 60 * time.Second
 
-// lrWaitBudgetEnv, when set, replaces lrWaitBudget. scripts/mutate sets it to
-// a few seconds on every go test it runs, baseline included, so a mutation
-// that removes the awaited event is killed quickly.
+// lrWaitBudgetEnv, when set, replaces the fallback budget passed to
+// waitDeadline. scripts/mutate sets it to a few seconds on every go test it
+// runs, baseline included, so a mutation that removes the awaited event is
+// killed quickly.
 const lrWaitBudgetEnv = "GONZBD_TEST_WAIT"
 
-// lrWaitDeadline is when a wait gives up: the budget from now, or earlier
-// when the test binary's -timeout is nearer. In that case it stops a fifth of
-// the remaining time, at most 30 seconds, short of the binary's deadline, so
-// the test reports which wait failed and runs its cleanups before the
-// binary's own timeout panics.
-func lrWaitDeadline(t *testing.T) time.Time {
+// waitDeadline returns when a hang-guard wait gives up: GONZBD_TEST_WAIT when
+// set, otherwise fallback, clamped short of the test binary's -timeout so the
+// test reports which wait failed and runs its cleanups before the binary
+// panics.
+func waitDeadline(t *testing.T, fallback time.Duration) time.Time {
 	t.Helper()
-	budget := lrWaitBudget
+	budget := fallback
 	if v, ok := os.LookupEnv(lrWaitBudgetEnv); ok {
 		d, err := time.ParseDuration(v)
 		if err != nil || d <= 0 {
@@ -220,6 +220,12 @@ func lrWaitDeadline(t *testing.T) time.Time {
 		}
 	}
 	return deadline
+}
+
+// lrWaitDeadline is waitDeadline using lrWaitBudget as the default.
+func lrWaitDeadline(t *testing.T) time.Time {
+	t.Helper()
+	return waitDeadline(t, lrWaitBudget)
 }
 
 // lrWaitFor polls cond until it holds or lrWaitDeadline passes.

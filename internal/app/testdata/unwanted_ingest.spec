@@ -3,6 +3,7 @@ run TestAddJob_Unwanted|TestRetryHistoryJob_Unwanted|TestUnwantedFailMessage
 
 [an approved job is checked anyway]
 file internal/app/unwanted.go
+run ^TestRetryHistoryJob_UnwantedAllowed$
 --- anchor
 	if approved {
 --- replace
@@ -11,6 +12,7 @@ file internal/app/unwanted.go
 
 [a rules error lets the job through unchecked]
 file internal/app/unwanted.go
+run ^TestAddJob_UnwantedFailsClosed$
 --- anchor
 	if err != nil {
 		return "", fmt.Errorf("unwanted-extension check: %w", err)
@@ -21,6 +23,7 @@ file internal/app/unwanted.go
 
 [an unreadable file list lets the job through unchecked]
 file internal/app/unwanted.go
+run ^TestAddJob_UnwantedFailsClosed$
 --- anchor
 	ft := j.Files()
 	if ft == nil {
@@ -33,6 +36,7 @@ file internal/app/unwanted.go
 
 [action off is ignored]
 file internal/app/unwanted.go
+run ^TestAddJob_UnwantedCleanOrOff$
 --- anchor
 	if rules.Action() == unwanted.ActionOff {
 --- replace
@@ -41,6 +45,7 @@ file internal/app/unwanted.go
 
 [a blocked job is not marked]
 file internal/app/unwanted.go
+run ^TestAddJob_UnwantedPause$
 --- anchor
 	hdr.Unwanted = unwanted.StateBlocked
 --- replace
@@ -49,6 +54,7 @@ file internal/app/unwanted.go
 
 [a blocked job is not paused]
 file internal/app/unwanted.go
+run ^TestAddJob_UnwantedPause$
 --- anchor
 	if err := j.SetIntent(job.IntentPause); err != nil {
 --- replace
@@ -57,6 +63,7 @@ file internal/app/unwanted.go
 
 [the fail action pauses instead]
 file internal/app/unwanted.go
+run ^TestAddJob_UnwantedFail$
 --- anchor
 	if rules.Action() == unwanted.ActionFail {
 		return failText, nil
@@ -67,6 +74,7 @@ file internal/app/unwanted.go
 
 [the fail message drops the count of the rest]
 file internal/app/unwanted.go
+run ^TestUnwantedFailMessage$
 --- anchor
 	if more := len(names) - len(shown); more > 0 {
 --- replace
@@ -75,6 +83,7 @@ file internal/app/unwanted.go
 
 [AddJob never files a failed job]
 file internal/app/app.go
+run ^TestAddJob_UnwantedFail$
 --- anchor
 	if unwantedFail != "" {
 		app.maybeFinalizeJob(j, unwantedFail)
@@ -85,6 +94,7 @@ file internal/app/app.go
 
 [a retry the check fails goes ahead]
 file internal/app/app.go
+run ^TestRetryHistoryJob_UnwantedPlainRetryIsRefused$
 --- anchor
 	if unwantedFail != "" {
 		return fmt.Errorf("app: retry %s: %s: %w", jobID, unwantedFail, ErrUnwantedRefused)
@@ -95,6 +105,7 @@ file internal/app/app.go
 
 [a retry ignores allow_unwanted]
 file internal/app/app.go
+run ^TestRetryHistoryJob_UnwantedAllowed$
 --- anchor
 	unwantedFail, err := app.screenUnwanted(j, &hdr, allowUnwanted || entry.Unwanted == unwanted.StateApproved, entry.Unwanted == unwanted.StateBlocked)
 --- replace
@@ -103,6 +114,7 @@ file internal/app/app.go
 
 [a retry forgets the entry's approval]
 file internal/app/app.go
+run ^TestRetryHistoryJob_UnwantedApprovalIsKept$
 --- anchor
 	unwantedFail, err := app.screenUnwanted(j, &hdr, allowUnwanted || entry.Unwanted == unwanted.StateApproved, entry.Unwanted == unwanted.StateBlocked)
 --- replace
@@ -111,6 +123,7 @@ file internal/app/app.go
 
 [the hand-over drops the job's unwanted state]
 file internal/app/app.go
+run ^TestAddJob_UnwantedFail$
 --- anchor
 			Unwanted:             hdr.Unwanted,
 --- replace
@@ -119,6 +132,7 @@ file internal/app/app.go
 
 [the history entry drops the job's unwanted state]
 file internal/app/history_helper.go
+run ^TestAddJob_UnwantedFail$
 --- anchor
 		Unwanted:     ppJob.Unwanted.ForHistory(),
 --- replace

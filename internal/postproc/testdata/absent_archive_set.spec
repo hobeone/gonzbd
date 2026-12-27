@@ -6,6 +6,7 @@ run ^(TestQuickCheck_(SetForAnArchiveNobodyPostedDoesNotFailTheJob|DeliveredFile
 
 [the judgement is never made]
 file internal/postproc/stage_quickcheck.go
+run ^TestQuickCheck_SetForAnArchiveNobodyPostedDoesNotFailTheJob$
 --- anchor
 		absent = absentArchiveSets(a)
 --- replace
@@ -14,6 +15,7 @@ file internal/postproc/stage_quickcheck.go
 
 [a failed content article no longer disqualifies the judgement]
 file internal/postproc/stage_quickcheck.go
+run ^TestQuickCheck_FailedContentArticleKeepsTheArchiveSetRepaired$
 --- anchor
 	if job.Job.ContentFailedBytes() == 0 {
 --- replace
@@ -22,6 +24,7 @@ file internal/postproc/stage_quickcheck.go
 
 [a failed par2 article disqualifies the judgement]
 file internal/postproc/stage_quickcheck.go
+run ^TestQuickCheck_FailedRecoveryVolumeArticleDoesNotBlockTheJudgement$
 --- anchor
 	if job.Job.ContentFailedBytes() == 0 {
 --- replace
@@ -30,6 +33,7 @@ file internal/postproc/stage_quickcheck.go
 
 [the verdict still counts the absent set's entries]
 file internal/postproc/stage_quickcheck.go
+run ^TestQuickCheck_SetForAnArchiveNobodyPostedDoesNotFailTheJob$
 --- anchor
 	for _, name := range absent {
 		skip[name] = true
@@ -40,6 +44,7 @@ file internal/postproc/stage_quickcheck.go
 
 [repair attempts the absent set]
 file internal/postproc/stage_repair.go
+run ^TestRepair_SkipsAnAbsentSetWhileRepairingTheOthers$
 --- anchor
 		if job.par2Absent(set.Name) {
 --- replace
@@ -48,6 +53,7 @@ file internal/postproc/stage_repair.go
 
 [an unclaimed file in the directory no longer disqualifies the judgement]
 file internal/postproc/stage_quickcheck.go
+run ^TestQuickCheck_DeliveredFileNothingClaimedKeepsTheArchiveSetRepaired$
 --- anchor
 	if len(a.ID.Unclaimed) > 0 || len(a.ID.Unaccounted) == 0 {
 --- replace
@@ -56,6 +62,7 @@ file internal/postproc/stage_quickcheck.go
 
 [a set with a matched entry is judged absent]
 file internal/postproc/stage_quickcheck.go
+run ^TestAbsentArchiveSets$
 --- anchor
 		if len(fds) < entries[set] {
 --- replace
@@ -64,6 +71,7 @@ file internal/postproc/stage_quickcheck.go
 
 [a set with some entries matched is judged on its unmatched ones alone]
 file internal/postproc/stage_quickcheck.go
+run ^TestAbsentArchiveSets$
 --- anchor
 		if len(fds) < entries[set] {
 --- replace
@@ -72,6 +80,7 @@ file internal/postproc/stage_quickcheck.go
 
 [a missing plain file is judged an absent archive]
 file internal/postproc/stage_quickcheck.go
+run ^TestAbsentArchiveSets$
 --- anchor
 			return kind == unpack.UnknownArchive || matchedContent[contentOf(fd)]
 --- replace
@@ -81,6 +90,7 @@ file internal/postproc/stage_quickcheck.go
 
 [an entry with a matched one's content is still judged absent]
 file internal/postproc/stage_quickcheck.go
+run ^TestAbsentArchiveSets$
 --- anchor
 			return kind == unpack.UnknownArchive || matchedContent[contentOf(fd)]
 --- replace
@@ -89,6 +99,7 @@ file internal/postproc/stage_quickcheck.go
 
 [matched entries need not cover the archives]
 file internal/postproc/stage_quickcheck.go
+run ^TestAbsentArchiveSets$
 --- anchor
 	if len(absent) == 0 || absentSize == 0 || !covers(claimedBytes, absentSize) {
 --- replace
@@ -97,6 +108,7 @@ file internal/postproc/stage_quickcheck.go
 
 [nothing matched is enough when the archives have no size]
 file internal/postproc/stage_quickcheck.go
+run ^TestAbsentArchiveSets$
 --- anchor
 	if len(absent) == 0 || absentSize == 0 || !covers(claimedBytes, absentSize) {
 --- replace
@@ -105,6 +117,7 @@ file internal/postproc/stage_quickcheck.go
 
 [coverage is judged against a looser threshold]
 file internal/postproc/stage_quickcheck.go
+run ^TestAbsentArchiveSets$
 --- anchor
 const absentCoverage = 95
 --- replace
@@ -113,6 +126,7 @@ const absentCoverage = 94
 
 [a size sum wraps]
 file internal/postproc/stage_quickcheck.go
+run ^TestAbsentArchiveSets$
 --- anchor
 		return math.MaxUint64
 --- replace
@@ -122,6 +136,7 @@ file internal/postproc/stage_quickcheck.go
 
 [the coverage product wraps]
 file internal/postproc/stage_quickcheck.go
+run ^TestAbsentArchiveSets$
 --- anchor
 	return claimedHi > absentHi || (claimedHi == absentHi && claimedLo >= absentLo)
 --- replace
@@ -131,6 +146,7 @@ file internal/postproc/stage_quickcheck.go
 
 [matched bytes of one set overwrite each other]
 file internal/postproc/stage_quickcheck.go
+run ^TestAbsentArchiveSets$
 --- anchor
 			matchedBytes[f.Desc.Set] = saturatingAdd(matchedBytes[f.Desc.Set], f.Desc.FileSize)
 --- replace
@@ -139,6 +155,7 @@ file internal/postproc/stage_quickcheck.go
 
 [matched bytes of two sets overwrite each other]
 file internal/postproc/stage_quickcheck.go
+run ^TestAbsentArchiveSets$
 --- anchor
 			claimedBytes = saturatingAdd(claimedBytes, matchedBytes[set])
 --- replace
@@ -147,6 +164,7 @@ file internal/postproc/stage_quickcheck.go
 
 [absent archive sizes overwrite each other]
 file internal/postproc/stage_quickcheck.go
+run ^TestAbsentArchiveSets$
 --- anchor
 				absentSize = saturatingAdd(absentSize, fd.FileSize)
 --- replace
@@ -155,6 +173,7 @@ file internal/postproc/stage_quickcheck.go
 
 [two sets over one archive count it twice]
 file internal/postproc/stage_quickcheck.go
+run ^TestAbsentArchiveSets$
 --- anchor
 			if !absentContent[contentOf(fd)] {
 --- replace
@@ -163,6 +182,7 @@ file internal/postproc/stage_quickcheck.go
 
 [a name match at the wrong length credits its declared size]
 file internal/postproc/stage_quickcheck.go
+run ^TestQuickCheck_NameMatchAtTheWrongLengthCreditsNoBytes$
 --- anchor
 		if !f.LengthDiffers() {
 --- replace

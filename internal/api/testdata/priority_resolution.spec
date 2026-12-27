@@ -3,6 +3,7 @@ run TestQueuePriority_|TestAddFile_PausedPriority|TestAddFile_RefusesNonPrioriti
 
 [applyPriority stores the request unresolved]
 file internal/api/queue.go
+run TestApplyPriority_|TestQueueChangeCat_
 --- anchor
 	pri, pause, err := config.ResolvePriority(cats, category, requested)
 --- replace
@@ -12,6 +13,7 @@ file internal/api/queue.go
 
 [applyPriority ignores the resolver's error]
 file internal/api/queue.go
+run TestApplyPriority_
 --- anchor
 	if err != nil {
 		return err
@@ -26,6 +28,7 @@ file internal/api/queue.go
 
 [applyPriority does not pause when the resolution says to]
 file internal/api/queue.go
+run ^TestQueueChangeCat_PausedCategoryPauses$
 --- anchor
 	if pause {
 		if err := s.dispatcher.PauseJob(id); err != nil {
@@ -36,6 +39,7 @@ file internal/api/queue.go
 
 [applyPriority ignores a refused pause]
 file internal/api/queue.go
+run ^TestQueueChangeCat_RefusedPauseChangesNothing$
 --- anchor
 		if err := s.dispatcher.PauseJob(id); err != nil {
 --- replace
@@ -44,6 +48,7 @@ file internal/api/queue.go
 
 [applyPriority writes the priority before it pauses]
 file internal/api/queue.go
+run ^TestQueueChangeCat_RefusedPauseChangesNothing$
 --- anchor
 	if pause {
 		if err := s.dispatcher.PauseJob(id); err != nil {
@@ -65,6 +70,7 @@ file internal/api/queue.go
 
 [applyPriority ignores SetPriority's error]
 file internal/api/queue.go
+run TestApplyPriority_
 --- anchor
 	return s.dispatcher.SetPriority(id, pri)
 --- replace
@@ -74,6 +80,7 @@ file internal/api/queue.go
 
 [name=priority re-resolves a Paused request]
 file internal/api/queue.go
+run TestQueuePriority_
 --- anchor
 	if requested == constants.PausedPriority {
 --- replace
@@ -82,6 +89,7 @@ file internal/api/queue.go
 
 [name=priority does not pause on a Paused request]
 file internal/api/queue.go
+run TestQueuePriority_
 --- anchor
 		err = s.dispatcher.PauseJob(nzoID)
 --- replace
@@ -90,6 +98,7 @@ file internal/api/queue.go
 
 [name=priority reports success for a failed write]
 file internal/api/queue.go
+run TestQueuePriority_
 --- anchor
 	if err != nil {
 		s.respondError(w, priorityErrorStatus(err), err.Error())
@@ -100,6 +109,7 @@ file internal/api/queue.go
 
 [an unknown job is a server error]
 file internal/api/queue.go
+run TestQueuePriority_
 --- anchor
 	if errors.Is(err, dispatch.ErrNotFound) {
 		return http.StatusNotFound
@@ -110,6 +120,7 @@ file internal/api/queue.go
 
 [listingPosition matches any row]
 file internal/api/queue.go
+run TestListingPosition_
 --- anchor
 	return slices.IndexFunc(s.dispatcher.List(), func(r dispatch.Row) bool { return r.ID == id })
 --- replace
@@ -118,6 +129,7 @@ file internal/api/queue.go
 
 [name=priority accepts what parsePriority refuses]
 file internal/api/queue.go
+run TestQueuePriority_
 --- anchor
 	requested, err := parsePriority(raw)
 	if err != nil {
@@ -128,6 +140,7 @@ file internal/api/queue.go
 
 [addurl accepts what parsePriority refuses]
 file internal/api/queue.go
+run TestAddURL_RefusesNonPriority
 --- anchor
 	urlStr, ok := s.requireParam(w, r, "name", "URL")
 	if !ok {
@@ -146,6 +159,7 @@ file internal/api/queue.go
 
 [addfile and addlocalfile accept what parsePriority refuses]
 file internal/api/queue.go
+run TestAddFile_RefusesNonPriorities
 --- anchor
 	priority, err := priorityParam(r)
 	if err != nil {
@@ -164,6 +178,7 @@ file internal/api/queue.go
 
 [parsePriority admits every int8]
 file internal/api/helpers.go
+run TestParsePriority
 --- anchor
 	if !p.IsConcrete() && p != constants.PausedPriority && p != constants.DefaultPriority {
 --- replace
@@ -172,6 +187,7 @@ file internal/api/helpers.go
 
 [parsePriority admits Stop]
 file internal/api/helpers.go
+run TestParsePriority
 --- anchor
 	if !p.IsConcrete() && p != constants.PausedPriority && p != constants.DefaultPriority {
 --- replace
@@ -180,6 +196,7 @@ file internal/api/helpers.go
 
 [parsePriority admits Repair]
 file internal/api/helpers.go
+run TestParsePriority
 --- anchor
 	if p == constants.RepairPriority {
 --- replace
@@ -188,6 +205,7 @@ file internal/api/helpers.go
 
 [parsePriority truncates out-of-range values]
 file internal/api/helpers.go
+run TestParsePriority
 --- anchor
 	if err != nil || n < -128 || n > 127 {
 --- replace
@@ -196,6 +214,7 @@ file internal/api/helpers.go
 
 [the response reports position 0]
 file internal/api/queue.go
+run TestQueuePriority_
 --- anchor
 		"position": s.listingPosition(nzoID),
 --- replace

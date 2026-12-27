@@ -6,6 +6,7 @@ run TestLatch_
 
 [a claim takes a key another claim holds]
 file internal/keyedlatch/latch.go
+run ^TestLatch_TryClaimRefusesAHeldKeyAndTakesItAfterRelease$
 --- anchor
 	if _, busy := l.held[key]; busy {
 --- replace
@@ -14,6 +15,7 @@ file internal/keyedlatch/latch.go
 
 [release wakes no waiter]
 file internal/keyedlatch/latch.go
+run ^TestLatch_DoneFollowsOneClaim$
 --- anchor
 		close(ch)
 --- replace
@@ -22,6 +24,7 @@ file internal/keyedlatch/latch.go
 
 [release leaves the key in the map]
 file internal/keyedlatch/latch.go
+run ^TestLatch_ReleaseRemovesTheKey$
 --- anchor
 		delete(l.held, key)
 --- replace
@@ -30,6 +33,7 @@ file internal/keyedlatch/latch.go
 
 [Held reports the opposite]
 file internal/keyedlatch/latch.go
+run ^TestLatch_TryClaimRefusesAHeldKeyAndTakesItAfterRelease$
 --- anchor
 	_, ok := l.held[key]
 	return ok
@@ -40,6 +44,7 @@ file internal/keyedlatch/latch.go
 
 [Done hands out a channel for an unheld key]
 file internal/keyedlatch/latch.go
+run ^TestLatch_DoneFollowsOneClaim$
 --- anchor
 	return nil
 }
@@ -54,6 +59,7 @@ file internal/keyedlatch/latch.go
 
 [Wait on an unheld key waits]
 file internal/keyedlatch/latch.go
+run ^TestLatch_WaitOnAnUnheldKeyReturnsAtOnce$
 --- anchor
 	if ch == nil {
 		return nil
@@ -66,6 +72,7 @@ file internal/keyedlatch/latch.go
 
 [an ended context wins over a release at random]
 file internal/keyedlatch/latch.go
+run ^TestLatch_WaitPrefersAReleaseOverAnEndedContext$
 --- anchor
 	case <-ch:
 		return nil
@@ -78,6 +85,7 @@ file internal/keyedlatch/latch.go
 
 [Wait ignores its context]
 file internal/keyedlatch/latch.go
+run ^TestLatch_WaitReturnsTheContextErrorWhenItEnds$
 --- anchor
 	case <-ctx.Done():
 --- replace

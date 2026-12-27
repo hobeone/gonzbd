@@ -6,6 +6,7 @@ run TestTryDispatch_FullPrimaryHoldsTheArticleRatherThanOverflowing|TestTryDispa
 
 [a worse tier is no longer skipped, so a full tier overflows]
 file internal/downloader/dispatch.go
+run ^TestTryDispatch_FullPrimaryHoldsTheArticleRatherThanOverflowing$
 --- anchor
 		if tierFound && cfg.Priority > tier {
 --- replace
@@ -14,6 +15,7 @@ file internal/downloader/dispatch.go
 
 [a server sharing the tier is skipped like a worse one]
 file internal/downloader/dispatch.go
+run ^TestTryDispatch_ServersSharingATierBalanceBelowAPenalizedTop$
 --- anchor
 		if tierFound && cfg.Priority > tier {
 --- replace
@@ -22,6 +24,7 @@ file internal/downloader/dispatch.go
 
 [an inactive candidate holds the article back]
 file internal/downloader/dispatch.go
+run ^TestTryDispatch_AWaitingArticleMovesDownWhenThePrimaryIsPenalized$
 --- anchor
 		anyCandidate = true
 		if !srv.Active(opts.now) {
@@ -32,6 +35,7 @@ file internal/downloader/dispatch.go
 
 [a better tier found later keeps the worse tier's pick]
 file internal/downloader/dispatch.go
+run ^TestTryDispatch_PriorityOutranksConfigOrder$
 --- anchor
 			pick, pickIdx = nil, -2
 --- replace
@@ -40,6 +44,7 @@ file internal/downloader/dispatch.go
 
 [the last peer with room, not the first, takes the article]
 file internal/downloader/dispatch.go
+run ^TestTryDispatch_TheFirstPeerWithRoomTakesTheArticle$
 --- anchor
 		if pick == nil && hasRoom(d.workCh[cfg.Name]) {
 --- replace
@@ -48,6 +53,7 @@ file internal/downloader/dispatch.go
 
 [the walk never counts a visited try-list entry]
 file internal/downloader/dispatch.go
+run ^TestBuildDispatchPlan_StopsOnceNoUnvisitedArticleCanBeDispatched$
 --- anchor
 			if hadTryList {
 --- replace
@@ -56,6 +62,7 @@ file internal/downloader/dispatch.go
 
 [an in-flight article's entry is not reported as visited]
 file internal/downloader/dispatch.go
+run ^TestBuildDispatchPlan_StopsOnceNoUnvisitedArticleCanBeDispatched$
 --- anchor
 	if d.tracker.InFlightLocked(key) > 0 {
 		d.tracker.Unlock()
@@ -68,6 +75,7 @@ file internal/downloader/dispatch.go
 
 [a fresh dispatch is reported as a visited entry]
 file internal/downloader/dispatch.go
+run ^TestBuildDispatchPlan_StopsOnceNoUnvisitedArticleCanBeDispatched$
 --- anchor
 				d.tracker.Unlock()
 				return true, nil, hasTried
@@ -78,6 +86,7 @@ file internal/downloader/dispatch.go
 
 [a job's several entries are counted as one]
 file internal/downloader/tracker.go
+run ^TestBuildDispatchPlan_StopsOnceNoUnvisitedArticleCanBeDispatched$
 --- anchor
 		out[k.inst]++
 --- replace
@@ -86,6 +95,7 @@ file internal/downloader/tracker.go
 
 [the walk does not stop once every server is full]
 file internal/downloader/dispatch.go
+run ^TestBuildDispatchPlan_StopsOnceNoUnvisitedArticleCanBeDispatched$
 --- anchor
 			if triedLeft > 0 || !d.freshArticlesWait(opts) {
 				if d.allServersFull(opts.serverCfgs) {
@@ -96,6 +106,7 @@ file internal/downloader/dispatch.go
 
 [the count is not scoped to the walked job]
 file internal/downloader/dispatch.go
+run ^TestBuildDispatchPlan_StopsOnceNoUnvisitedArticleCanBeDispatched$
 --- anchor
 		triedLeft := tried[weak.Make(j)]
 --- replace
@@ -104,6 +115,7 @@ file internal/downloader/dispatch.go
 
 [a job with nothing to dispatch is walked anyway]
 file internal/downloader/dispatch.go
+run ^TestBuildDispatchPlan_StopsOnceNoUnvisitedArticleCanBeDispatched$
 --- anchor
 		if triedLeft == 0 && d.freshArticlesWait(opts) {
 --- replace
@@ -112,6 +124,7 @@ file internal/downloader/dispatch.go
 
 [the walk never stops on a waiting fresh article]
 file internal/downloader/dispatch.go
+run ^TestBuildDispatchPlan_StopsOnceNoUnvisitedArticleCanBeDispatched$
 --- anchor
 			if triedLeft > 0 || !d.freshArticlesWait(opts) {
 --- replace
@@ -120,6 +133,7 @@ file internal/downloader/dispatch.go
 
 [a job's walk ending ends the whole pass]
 file internal/downloader/dispatch.go
+run ^TestBuildDispatchPlan_AWaitingJobDoesNotHideALaterJobsBackupArticle$
 --- anchor
 			stopAll = d.allServersFull(opts.serverCfgs)
 			return false
@@ -130,6 +144,7 @@ file internal/downloader/dispatch.go
 
 [an exhausted article counts as waiting]
 file internal/downloader/dispatch.go
+run ^TestBuildDispatchPlan_ReportsEveryArticleWithNoServerLeft$
 --- anchor
 	return srv == nil && idx != -1
 --- replace

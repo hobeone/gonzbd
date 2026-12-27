@@ -30,6 +30,14 @@ var ErrJobInTransition = errJobInTransition
 // ErrRetryDirConflict exposes errRetryDirConflict to the external test package.
 var ErrRetryDirConflict = errRetryDirConflict
 
+// WaitBudget exposes waitDeadline as a duration for package app_test: it uses
+// GONZBD_TEST_WAIT when set (injected by scripts/mutate), otherwise fallback,
+// clamped short of t.Deadline().
+func WaitBudget(t *testing.T, fallback time.Duration) time.Duration {
+	t.Helper()
+	return time.Until(waitDeadline(t, fallback))
+}
+
 // ForceAssemblerStopped starts then stops the assembler so it is in a
 // permanently-stopped state. A subsequent app.Start will fail at the
 // assembler.Start step (assembler returns ErrStopped). Used to test that a

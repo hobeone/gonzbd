@@ -7,6 +7,7 @@ run Test(Fail_FromFetching_AbortsTheDirectUnpack|HandOver_AfterTheDownloadFinish
 
 [the hand-over waits for the unpacker of an unfinished download]
 file internal/app/app.go
+run ^TestFail_FromFetching_AbortsTheDirectUnpack$
 --- anchor
 			if !downloadFinished {
 				du.Abort()
@@ -19,6 +20,7 @@ file internal/app/app.go
 
 [the hand-over aborts the unpacker of a finished download]
 file internal/app/app.go
+run ^TestHandOver_AfterTheDownloadFinished_KeepsTheDirectUnpackResults$
 --- anchor
 			if !downloadFinished {
 				du.Abort()
@@ -31,6 +33,7 @@ file internal/app/app.go
 
 [the download reads as finished whatever its files]
 file internal/app/app.go
+run ^TestFail_FromFetching_AbortsTheDirectUnpack$
 --- anchor
 	downloadFinished := j.IsComplete()
 --- replace

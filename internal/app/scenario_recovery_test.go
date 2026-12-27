@@ -180,7 +180,7 @@ const recoveryLiveness = 30 * time.Second
 
 func waitForHistoryAndQueueCleanup(t *testing.T, repo *history.Repository, a *app.Application, jobID string) {
 	t.Helper()
-	if !waitUntil(recoveryLiveness, func() bool {
+	if !waitUntil(app.WaitBudget(t, recoveryLiveness), func() bool {
 		_, err := repo.Get(t.Context(), jobID)
 		return err == nil
 	}) {
@@ -195,7 +195,7 @@ func waitForHistoryAndQueueCleanup(t *testing.T, repo *history.Repository, a *ap
 		}
 		t.Fatalf("timeout waiting for job %s to reach history after recovery: row=%+v %s", jobID, row, pStr)
 	}
-	if !waitUntil(recoveryLiveness, func() bool {
+	if !waitUntil(app.WaitBudget(t, recoveryLiveness), func() bool {
 		_, ok := a.Dispatcher().Row(jobID)
 		return !ok
 	}) {

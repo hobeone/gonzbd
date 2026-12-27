@@ -30,6 +30,7 @@ run TestTracker_ARemovedInstancesLateCompletionLeavesTheRetrysEntries|TestTracke
 
 [the key drops the instance]
 file internal/downloader/tracker.go
+run ^TestTracker_TwoInstancesUnderOneIDAreTrackedSeparately$
 --- anchor
 	return articleKey{jobID: j.ID(), inst: weak.Make(j), artIdx: artIdx}
 --- replace
@@ -38,6 +39,7 @@ file internal/downloader/tracker.go
 
 [clearInFlight decrements whatever instance holds the ID]
 file internal/downloader/dispatch.go
+run ^TestTracker_ARemovedInstancesLateCompletionLeavesTheRetrysEntries$
 --- anchor
 	d.tracker.DecrementInFlight(keyFor(req.job, req.artIdx))
 --- replace
@@ -50,6 +52,7 @@ file internal/downloader/dispatch.go
 
 [unmarkTried unmarks whatever instance holds the ID]
 file internal/downloader/dispatch.go
+run ^TestTracker_ARemovedInstancesLateCompletionLeavesTheRetrysEntries$
 --- anchor
 	d.tracker.UnmarkTried(keyFor(req.job, req.artIdx), serverIdx)
 --- replace
@@ -62,6 +65,7 @@ file internal/downloader/dispatch.go
 
 [clearTried clears whatever instance holds the ID]
 file internal/downloader/dispatch.go
+run ^TestTracker_ARemovedInstancesLateCompletionLeavesTheRetrysEntries$
 --- anchor
 	d.tracker.ClearTried(keyFor(req.job, req.artIdx))
 --- replace
@@ -74,6 +78,7 @@ file internal/downloader/dispatch.go
 
 [clearInFlight decrements nothing]
 file internal/downloader/dispatch.go
+run ^TestTracker_ARemovedInstancesLateCompletionLeavesTheRetrysEntries$
 --- anchor
 	d.tracker.DecrementInFlight(keyFor(req.job, req.artIdx))
 --- replace
@@ -82,6 +87,7 @@ file internal/downloader/dispatch.go
 
 [unmarkTried unmarks nothing]
 file internal/downloader/dispatch.go
+run ^TestTracker_ARemovedInstancesLateCompletionLeavesTheRetrysEntries$
 --- anchor
 	d.tracker.UnmarkTried(keyFor(req.job, req.artIdx), serverIdx)
 --- replace
@@ -90,6 +96,7 @@ file internal/downloader/dispatch.go
 
 [clearTried clears nothing]
 file internal/downloader/dispatch.go
+run ^TestTracker_ARemovedInstancesLateCompletionLeavesTheRetrysEntries$
 --- anchor
 	d.tracker.ClearTried(keyFor(req.job, req.artIdx))
 --- replace
@@ -98,6 +105,7 @@ file internal/downloader/dispatch.go
 
 [clearInFlight skips a superseded instance]
 file internal/downloader/dispatch.go
+run ^TestTracker_ARemovedInstancesLateCompletionLeavesTheRetrysEntries$
 --- anchor
 	d.tracker.DecrementInFlight(keyFor(req.job, req.artIdx))
 --- replace
@@ -109,6 +117,7 @@ file internal/downloader/dispatch.go
 
 [unmarkTried skips a superseded instance]
 file internal/downloader/dispatch.go
+run ^TestTracker_ARemovedInstancesLateCompletionLeavesTheRetrysEntries$
 --- anchor
 	d.tracker.UnmarkTried(keyFor(req.job, req.artIdx), serverIdx)
 --- replace
@@ -120,6 +129,7 @@ file internal/downloader/dispatch.go
 
 [clearTried skips a superseded instance]
 file internal/downloader/dispatch.go
+run ^TestTracker_ARemovedInstancesLateCompletionLeavesTheRetrysEntries$
 --- anchor
 	d.tracker.ClearTried(keyFor(req.job, req.artIdx))
 --- replace
@@ -131,6 +141,7 @@ file internal/downloader/dispatch.go
 
 [the key holds its instance strongly]
 file internal/downloader/tracker.go
+run ^TestTracker_AnEntryDoesNotKeepItsInstanceReachable$
 --- anchor
 	inst   weak.Pointer[job.Job]
 	artIdx int32
@@ -156,6 +167,7 @@ func keyFor(j *job.Job, artIdx int32) articleKey {
 
 [Instances ignores tryList]
 file internal/downloader/tracker.go
+run ^TestDownloader_CancelJobReapsTheTracker$
 --- anchor
 	for k := range m.tryList {
 		add(k)
@@ -167,6 +179,7 @@ file internal/downloader/tracker.go
 
 [Instances ignores inFlight]
 file internal/downloader/tracker.go
+run ^TestDownloader_CancelJobReapsTheTracker$
 --- anchor
 	for k := range m.inFlight {
 		add(k)
@@ -178,6 +191,7 @@ file internal/downloader/tracker.go
 
 [the reap spares the aborted ID]
 file internal/downloader/downloader.go
+run ^TestDownloader_CancelJobReapsTheTracker$
 --- anchor
 		if ref.jobID == aborted || !d.registered(ref) {
 --- replace
@@ -186,6 +200,7 @@ file internal/downloader/downloader.go
 
 [the reap spares an unregistered instance]
 file internal/downloader/downloader.go
+run ^TestDownloader_CancelJobReapsTheTracker$
 --- anchor
 		if ref.jobID == aborted || !d.registered(ref) {
 --- replace
@@ -194,6 +209,7 @@ file internal/downloader/downloader.go
 
 [registration is checked by ID alone]
 file internal/downloader/downloader.go
+run ^TestDownloader_CancelJobReapsTheTracker$
 --- anchor
 	return ok && cur == ref.inst.Value()
 --- replace
@@ -203,6 +219,7 @@ file internal/downloader/downloader.go
 
 [registration ignores whether the ID is even registered]
 file internal/downloader/downloader.go
+run ^TestDownloader_RegisteredRejectsACollectedUnregisteredInstance$
 --- anchor
 	return ok && cur == ref.inst.Value()
 --- replace
@@ -212,6 +229,7 @@ file internal/downloader/downloader.go
 
 [the reap takes every instance]
 file internal/downloader/downloader.go
+run ^TestDownloader_CancelJobReapsTheTracker$
 --- anchor
 	return ok && cur == ref.inst.Value()
 --- replace
@@ -221,6 +239,7 @@ file internal/downloader/downloader.go
 
 [DropInstances leaves the try-list]
 file internal/downloader/tracker.go
+run ^TestDownloader_CancelJobReapsTheTracker$
 --- anchor
 			delete(m.tryList, k)
 --- replace
@@ -229,6 +248,7 @@ file internal/downloader/tracker.go
 
 [DropInstances leaves the in-flight counts]
 file internal/downloader/tracker.go
+run ^TestDownloader_CancelJobReapsTheTracker$
 --- anchor
 			delete(m.inFlight, k)
 --- replace

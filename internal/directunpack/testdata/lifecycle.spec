@@ -8,6 +8,7 @@ run ^(TestDirectUnpack_SetAddedAfterTheQueueEmptiedIsExtracted|TestDirectUnpack_
 
 [run exits as soon as the queue is empty]
 file internal/directunpack/directunpack.go
+run ^TestDirectUnpack_SetAddedAfterTheQueueEmptiedIsExtracted$
 --- anchor
 		case d.inputEnded || ctx.Err() != nil:
 --- replace
@@ -16,6 +17,7 @@ file internal/directunpack/directunpack.go
 
 [an idle run still reports its last set as current]
 file internal/directunpack/directunpack.go
+run ^TestDirectUnpack_SetAddedAfterTheQueueEmptiedIsExtracted$
 --- anchor
 		d.settleLocked(setname, res, err)
 		d.curSetname = ""
@@ -25,6 +27,7 @@ file internal/directunpack/directunpack.go
 
 [Wait leaves the queue of a run that never started unsettled]
 file internal/directunpack/directunpack.go
+run ^TestDirectUnpack_WaitSettlesSetsWhoseFirstVolumeNeverArrived$
 --- anchor
 			d.settleLocked(s, SuccessSet{}, volumeMissing(s, 1))
 --- replace
@@ -33,6 +36,7 @@ file internal/directunpack/directunpack.go
 
 [Add admits a volume after run exited on cancellation]
 file internal/directunpack/directunpack.go
+run ^TestDirectUnpack_AddAfterRunExitedOnCancellationIsRefused$
 --- anchor
 	if d.killed || d.inputEnded || d.finished {
 --- replace
@@ -41,6 +45,7 @@ file internal/directunpack/directunpack.go
 
 [Add admits a volume after Wait while run is still extracting]
 file internal/directunpack/directunpack.go
+run ^TestDirectUnpack_AddWhileWaitIsExtractingIsRefused$
 --- anchor
 	if d.killed || d.inputEnded || d.finished {
 --- replace
@@ -49,6 +54,7 @@ file internal/directunpack/directunpack.go
 
 [a set run took without volume 1 waits for it after the input ended]
 file internal/directunpack/directunpack.go
+run ^TestDirectUnpack_WaitSettlesALateSetWithoutVolume1$
 --- anchor
 		if d.inputEnded {
 --- replace
@@ -57,6 +63,7 @@ file internal/directunpack/directunpack.go
 
 [a set past volume 1 waits for a later volume after the input ended]
 file internal/directunpack/directunpack.go
+run ^TestDirectUnpack_WaitSettlesASetMissingALaterVolume$
 --- anchor
 		if d.inputEnded {
 --- replace
@@ -65,6 +72,7 @@ file internal/directunpack/directunpack.go
 
 [a set failed on a missing volume reports the reader's error]
 file internal/directunpack/directunpack.go
+run ^TestDirectUnpack_WaitSettlesASetMissingALaterVolume$
 --- anchor
 			select {
 			case feedErr := <-feedErrChan:
@@ -80,6 +88,7 @@ file internal/directunpack/directunpack.go
 
 [Wait does not wake a run waiting for volume 1]
 file internal/directunpack/directunpack.go
+run ^TestDirectUnpack_WaitSettlesALateSetWithoutVolume1$
 --- anchor
 	signal(d.queued)
 	signal(d.volumeReady)
@@ -91,6 +100,7 @@ file internal/directunpack/directunpack.go
 
 [Wait does not wake a parked run]
 file internal/directunpack/directunpack.go
+run ^TestDirectUnpack_ParkedRunWakes$
 --- anchor
 	signal(d.queued)
 	signal(d.volumeReady)
@@ -102,6 +112,7 @@ file internal/directunpack/directunpack.go
 
 [Add does not wake a parked run]
 file internal/directunpack/directunpack.go
+run ^TestDirectUnpack_ParkedRunWakes$
 --- anchor
 	if needWake {
 		signal(d.queued)
@@ -112,6 +123,7 @@ file internal/directunpack/directunpack.go
 
 [Abort does not wake a parked run]
 file internal/directunpack/directunpack.go
+run ^TestDirectUnpack_ParkedRunWakes$
 --- anchor
 	signal(d.volumeReady)
 	signal(d.queued)

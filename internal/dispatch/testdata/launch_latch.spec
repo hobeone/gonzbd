@@ -1,6 +1,6 @@
 pkg ./internal/dispatch/
 run ^(TestClaimLaunched_ClaimsOnce|TestClaimLaunched_GuardsAgainstRemovingAndEvictedJobs|TestWorkerExit_ClearsTheLaunchedClaimSoALaterTickCanRelaunch|TestRemove_WaitsForActiveWorkerBeforeEvicting|TestStop_WaitsForActiveWorkersBeforeEviction|TestStop_WorkerTimeout_SkipsEvictionAndAggregatesErrors)$
-timeout 1m
+timeout 10s
 
 # The dispatcher's use of its launch latch (keyedlatch.Latch). The latch's own
 # claim, release and wait are pinned by internal/keyedlatch/testdata/latch.spec;
@@ -8,6 +8,7 @@ timeout 1m
 
 [claimLaunched reports a claim it did not take]
 file internal/dispatch/worker.go
+run ^TestClaimLaunched_ClaimsOnce$
 --- anchor
 	return d.launched.TryClaim(id)
 --- replace
@@ -17,6 +18,7 @@ file internal/dispatch/worker.go
 
 [clearLaunched releases nothing]
 file internal/dispatch/worker.go
+run ^TestWorkerExit_ClearsTheLaunchedClaimSoALaterTickCanRelaunch$
 --- anchor
 	d.launched.Release(id)
 --- replace
@@ -25,6 +27,7 @@ file internal/dispatch/worker.go
 
 [waitLaunched does not wait]
 file internal/dispatch/worker.go
+run ^TestRemove_WaitsForActiveWorkerBeforeEvicting$
 --- anchor
 	return d.launched.Wait(ctx, id)
 --- replace
@@ -33,6 +36,7 @@ file internal/dispatch/worker.go
 
 [waitLaunched never gives up]
 file internal/dispatch/worker.go
+run ^TestRemove_WaitsForActiveWorkerBeforeEvicting$
 --- anchor
 	return d.launched.Wait(ctx, id)
 --- replace

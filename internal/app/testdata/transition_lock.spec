@@ -9,6 +9,7 @@ run TestRetryHistoryJob_(RefusesWhileAnotherHolderHasTheID|RefusesAJobTheDispatc
 
 [the retry claims a key no other actor uses]
 file internal/app/app.go
+run ^TestRetryHistoryJob_RefusesWhileAnotherHolderHasTheID$
 --- anchor
 	key := jobID
 --- replace
@@ -17,6 +18,7 @@ file internal/app/app.go
 
 [the retry acts on a job the dispatcher already holds]
 file internal/app/app.go
+run ^TestRetryHistoryJob_RefusesAJobTheDispatcherHolds$
 --- anchor
 	if _, held := app.dispatcher.Job(jobID); held {
 --- replace
@@ -25,6 +27,7 @@ file internal/app/app.go
 
 [a history removal claims a key no other actor uses]
 file internal/app/app.go
+run ^TestRemoveHistoryJob_ActsOnAFreshReadAfterAnInFlightRetry$
 --- anchor
 	claim, err := app.transitions.acquire(ctx, id)
 	if err != nil {
@@ -37,6 +40,7 @@ file internal/app/app.go
 
 [marking an entry completed claims a key no other actor uses]
 file internal/app/app.go
+run ^TestMarkHistoryCompleted_WaitsForAnInFlightRetry$
 --- anchor
 	claim, err := app.transitions.acquire(ctx, id)
 	if err != nil {
@@ -49,6 +53,7 @@ file internal/app/app.go
 
 [the history choke point deletes entries its caller does not hold]
 file internal/app/app.go
+run ^TestDeleteHistoryEntries_RefusesAnIDOutsideItsClaim$
 --- anchor
 		if !claim.holds(entry.NzoID) {
 --- replace
@@ -60,6 +65,7 @@ file internal/app/app.go
 # the held one being deleted.
 [the retention sweep claims keys no other actor uses]
 file internal/app/app.go
+run ^TestPruneHistory_SkipsAJobInTransition$
 --- anchor
 		ids = append(ids, e.NzoID)
 --- replace
@@ -68,6 +74,7 @@ file internal/app/app.go
 
 [the retention sweep deletes an entry filed again since its scan]
 file internal/app/app.go
+run ^TestStillExpired_KeepsOnlyHeldEntriesUnchangedSinceTheScan$
 --- anchor
 		if cur.Completed.Equal(e.Completed) {
 --- replace
@@ -76,6 +83,7 @@ file internal/app/app.go
 
 [the retention sweep reports an entry already gone as a failure]
 file internal/app/app.go
+run ^TestStillExpired_KeepsOnlyHeldEntriesUnchangedSinceTheScan$
 --- anchor
 		if errors.Is(err, history.ErrNotFound) {
 			continue
@@ -92,6 +100,7 @@ file internal/app/app.go
 
 [a queue removal claims a key no other actor uses]
 file internal/app/app.go
+run ^TestRemoveJob_WaitsForAnInFlightTransition$
 --- anchor
 	claim, err := app.transitions.acquire(ctx, id)
 	if err != nil {
@@ -104,6 +113,7 @@ file internal/app/app.go
 
 [the finalizer claims a key no other actor uses]
 file internal/app/job_finalizer.go
+run ^TestFinalize_WaitsForAnInFlightTransition$
 --- anchor
 	claim, err := app.transitions.acquire(waitCtx, ppJob.Job.ID())
 --- replace
@@ -112,6 +122,7 @@ file internal/app/job_finalizer.go
 
 [a queue removal marks some other job instance removed]
 file internal/app/app.go
+run ^TestFinalize_DoesNotFileAJobRemovedWhileItWaited$
 --- anchor
 	app.transitions.markRemoved(j)
 --- replace
@@ -120,6 +131,7 @@ file internal/app/app.go
 
 [the finalizer files a job a RemoveJob took]
 file internal/app/job_finalizer.go
+run ^TestFinalize_DoesNotFileAJobRemovedWhileItWaited$
 --- anchor
 	if app.transitions.wasRemoved(ppJob.Job) {
 --- replace
@@ -128,6 +140,7 @@ file internal/app/job_finalizer.go
 
 [the finalizer drops a job that left the queue without a removal]
 file internal/app/job_finalizer.go
+run ^TestFinalize_FilesAJobThatLeftTheQueueWithoutARemoval$
 --- anchor
 	if app.transitions.wasRemoved(ppJob.Job) {
 --- replace
@@ -137,6 +150,7 @@ file internal/app/job_finalizer.go
 # Dies on the elapsed-time assertion: the mutant waits out the whole cap.
 [the finalizer's wait outlives a stopping process]
 file internal/app/job_finalizer.go
+run ^TestFinalize_ProceedsWithoutTheLockOnceTheProcessIsStopping$
 --- anchor
 	waitCtx, waitCancel := context.WithTimeout(app.ctx, finalizeTransitionWait)
 --- replace

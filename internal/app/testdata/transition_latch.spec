@@ -8,6 +8,7 @@ run TestJobTransitions_(TryAcquireTakesTheFreeIDsAndSkipsTheHeld|AWokenWaiterRec
 
 [an ended context refuses a free id]
 file internal/app/transition.go
+run ^TestJobTransitions_AcquireTakesAFreeIDOnAnEndedContext$
 --- anchor
 	for !t.claim(id) {
 --- replace
@@ -19,6 +20,7 @@ file internal/app/transition.go
 
 [tryAcquire takes an id another claim holds]
 file internal/app/transition.go
+run ^TestJobTransitions_TryAcquireTakesTheFreeIDsAndSkipsTheHeld$
 --- anchor
 		if t.held.TryClaim(id) {
 --- replace
@@ -27,6 +29,7 @@ file internal/app/transition.go
 
 [a woken waiter takes the id without re-checking]
 file internal/app/transition.go
+run ^TestJobTransitions_AWokenWaiterRechecksBeforeTakingTheID$
 --- anchor
 		if err := t.held.Wait(ctx, id); err != nil {
 			return nil, err
@@ -40,6 +43,7 @@ file internal/app/transition.go
 
 [acquire ignores its context while it waits]
 file internal/app/transition.go
+run ^TestJobTransitions_AcquireGivesUpWithItsContext$
 --- anchor
 		if err := t.held.Wait(ctx, id); err != nil {
 --- replace
@@ -48,6 +52,7 @@ file internal/app/transition.go
 
 [release leaves its ids held]
 file internal/app/transition.go
+run ^TestJobTransitions_ReleaseRemovesTheIDs$
 --- anchor
 		c.t.held.Release(id)
 --- replace
@@ -56,6 +61,7 @@ file internal/app/transition.go
 
 [a removal mark outlives its job]
 file internal/app/transition.go
+run ^TestJobTransitions_RemovedForgetsACollectedJob$
 --- anchor
 	defer t.mu.Unlock()
 	delete(t.removed, key)

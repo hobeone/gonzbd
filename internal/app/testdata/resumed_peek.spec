@@ -3,6 +3,7 @@ run Test(InstallVerification_PeeksAFinishedFileBeforeMarkingItComplete|InstallVe
 
 [the hydration drops the peek's failure message]
 file internal/app/residency.go
+run ^TestHydrate_RealPeekBlocksTheJobFromInsideTheTicksHydration$
 --- anchor
 		if msg := r.peek(j, fi); failMsg == "" {
 --- replace
@@ -11,6 +12,7 @@ file internal/app/residency.go
 
 [the Resumed completion is enqueued without the message]
 file internal/app/record.go
+run ^TestHydrate_RealPeekBlocksTheJobFromInsideTheTicksHydration$
 --- anchor
 	fc := FileComplete{Job: j, FileIdx: fileIdx, Resumed: true, FailMsg: failMsg}
 --- replace
@@ -19,6 +21,7 @@ file internal/app/record.go
 
 [the message reaches only the flagged file's completion, not the job's]
 file internal/app/residency.go
+run ^TestHydrate_RealPeekBlocksTheJobFromInsideTheTicksHydration$
 --- anchor
 		r.finished(j, fi, failMsg)
 --- replace
@@ -32,6 +35,7 @@ file internal/app/residency.go
 
 [the consumer ignores the carried message]
 file internal/app/app.go
+run ^TestHydrate_RealPeekBlocksTheJobFromInsideTheTicksHydration$
 --- anchor
 	unwantedFail := fc.FailMsg
 --- replace
@@ -40,6 +44,7 @@ file internal/app/app.go
 
 [installVerification marks a finished file before it peeks it]
 file internal/app/residency.go
+run ^TestInstallVerification_PeeksAFinishedFileBeforeMarkingItComplete$
 --- anchor
 			if peek != nil {
 				peek(fi)
@@ -55,6 +60,7 @@ file internal/app/residency.go
 
 [installVerification never peeks a finished file]
 file internal/app/residency.go
+run ^TestInstallVerification_PeeksAFinishedFileBeforeMarkingItComplete$
 --- anchor
 			if peek != nil {
 				peek(fi)
@@ -64,6 +70,7 @@ file internal/app/residency.go
 
 [Hydrate does not hand the peek to installVerification]
 file internal/app/residency.go
+run ^TestHydrate_PeeksEachFileTheVerifierFinishedBeforeItIsMarked$
 --- anchor
 		peek = func(fi int) {
 --- replace
@@ -72,6 +79,7 @@ file internal/app/residency.go
 
 [the application installs no peek on its residency]
 file internal/app/app.go
+run ^TestHydrate_RealPeekBlocksTheJobFromInsideTheTicksHydration$
 --- anchor
 	app.residency.peek = app.peekResumedFile
 --- replace
@@ -79,6 +87,7 @@ file internal/app/app.go
 
 [the Resumed consumer peeks again]
 file internal/app/app.go
+run ^TestCompleteFinalizedFile_ResumedCompletionIsNotPeeked$
 --- anchor
 	if !fc.Resumed {
 		unwantedFail = app.peekArchiveForUnwanted(j, fc)

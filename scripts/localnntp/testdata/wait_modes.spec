@@ -2,7 +2,7 @@ pkg ./scripts/localnntp/
 run TestCompareScalar|TestSQLCondition|TestPollUntil|TestLogCondition|TestCLI_Wait
 
 [every query error is treated as retryable]
-run TestSQLCondition_ErrorClasses|TestPollUntil_StopsAtOnceOnFatalError|TestCLI_Wait
+run TestSQLCondition_ErrorClasses|TestPollUntil_StopsAtOnceOnFatalError
 file scripts/localnntp/wait.go
 --- anchor
 	if ctx.Err() != nil || errors.Is(err, sql.ErrNoRows) {
@@ -11,7 +11,7 @@ file scripts/localnntp/wait.go
 --- end
 
 [pollUntil keeps polling after a condition error]
-run TestPollUntil_ReturnsConditionError|TestPollUntil_StopsAtOnceOnFatalError
+run ^TestPollUntil_ReturnsConditionError$
 file scripts/localnntp/wait.go
 --- anchor
 		if err != nil {
@@ -24,7 +24,7 @@ file scripts/localnntp/wait.go
 --- end
 
 [a SQL NULL is compared as the empty string]
-run TestSQLCondition$|TestCLI_Wait
+run TestSQLCondition$
 file scripts/localnntp/wait.go
 --- anchor
 	case nil:
@@ -35,7 +35,7 @@ file scripts/localnntp/wait.go
 --- end
 
 [NaN and the infinities pass as thresholds]
-run TestCompareScalar|TestCLI_Wait
+run TestCompareScalar
 file scripts/localnntp/wait.go
 --- anchor
 	if err != nil || math.IsNaN(f) || math.IsInf(f, 0) {
@@ -44,7 +44,7 @@ file scripts/localnntp/wait.go
 --- end
 
 [--from-end starts the log scan at the beginning]
-run TestLogCondition_FromEnd|TestCLI_Wait
+run TestLogCondition_FromEnd
 file scripts/localnntp/wait.go
 --- anchor
 				c.offset = fi.Size()

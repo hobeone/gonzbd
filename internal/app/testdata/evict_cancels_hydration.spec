@@ -7,6 +7,7 @@ run TestAppResidency_EvictEndsAHydrationBlockedInItsManifestRead|TestAppResidenc
 
 [a removal does not wait for the hydration in flight]
 file internal/app/residency.go
+run ^TestAppResidency_EvictEndsAHydrationBlockedInItsManifestRead$
 --- anchor
 		done := r.hydrating.Done(id)
 		if done == nil {
@@ -21,6 +22,7 @@ file internal/app/residency.go
 
 [Evict stops after the first hydration and leaves its replacement running]
 file internal/app/residency.go
+run ^TestAppResidency_EvictCancelsTheHydrationThatReplacesTheOneItCancelled$
 --- anchor
 		<-done
 		r.mu.Lock()
@@ -34,6 +36,7 @@ file internal/app/residency.go
 
 [Evict waits on whatever holds the ID after mu is released, not the hydration it cancelled]
 file internal/app/residency.go
+run ^TestAppResidency_EvictCancelsTheHydrationThatReplacesTheOneItCancelled$
 --- anchor
 		<-done
 --- replace
@@ -43,6 +46,7 @@ file internal/app/residency.go
 
 [a finished hydration leaves its cancel behind]
 file internal/app/residency.go
+run ^TestAppResidency_HydrateLeavesNoCancelBehind$
 --- anchor
 		delete(r.cancels, id)
 		r.hydrating.Release(id)
@@ -52,6 +56,7 @@ file internal/app/residency.go
 
 [Evict waits on the hydration without cancelling it]
 file internal/app/residency.go
+run ^TestAppResidency_EvictEndsAHydrationBlockedInItsManifestRead$
 --- anchor
 		r.cancels[id]()
 --- replace
@@ -60,6 +65,7 @@ file internal/app/residency.go
 
 [a hydration registers no cancel for Evict to call]
 file internal/app/residency.go
+run ^TestAppResidency_EvictEndsAHydrationBlockedInItsManifestRead$
 --- anchor
 			r.cancels[id] = cancel
 --- replace
@@ -68,6 +74,7 @@ file internal/app/residency.go
 
 [the manifest read does not return at the cancellation]
 file internal/app/residency.go
+run ^TestAppResidency_EvictEndsAHydrationBlockedInItsManifestRead$
 --- anchor
 	case <-ctx.Done():
 		return nil, ctx.Err()
@@ -80,6 +87,7 @@ file internal/app/residency.go
 
 [an error after the cancellation is not reported as a context error]
 file internal/app/residency.go
+run ^TestAppResidency_FaultAfterCancellationIsAContextError$
 --- anchor
 	if ctxErr := ctx.Err(); ctxErr != nil && !errors.Is(err, ctxErr) {
 --- replace

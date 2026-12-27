@@ -1,6 +1,6 @@
 pkg ./internal/app/
 run ^(TestRunFetch_ReportsACompleteJob|TestCompleteFinalizedFile_ReportsFetchingToAssessing|TestCompleteFinalizedFile_AdmittedJobIsNotReportedDownloaded|TestRetryHistoryJob_CompleteJobPassesThroughAssessing|TestRestart_DropsAJobAlreadyInHistoryBeforeItIsTicked|TestReconcileBeforeFirstTick_StopsOnACancelledContext)$
-timeout 1m
+timeout 15s
 
 # How a job's download-complete report is made: reportDownloadComplete reports
 # Fetching -> Assessing for a complete job not admitted to post-processing,
@@ -10,6 +10,7 @@ timeout 1m
 
 [no complete job is ever reported downloaded]
 file internal/app/app.go
+run ^TestCompleteFinalizedFile_ReportsFetchingToAssessing$
 --- anchor
 	if !j.IsComplete() || app.postProcAdmissions.has(j) {
 --- replace
@@ -18,6 +19,7 @@ file internal/app/app.go
 
 [a job admitted to post-processing is reported downloaded]
 file internal/app/app.go
+run ^TestCompleteFinalizedFile_AdmittedJobIsNotReportedDownloaded$
 --- anchor
 	if !j.IsComplete() || app.postProcAdmissions.has(j) {
 --- replace
@@ -26,6 +28,7 @@ file internal/app/app.go
 
 [an incomplete job is reported downloaded]
 file internal/app/app.go
+run ^TestRunFetch_ReportsACompleteJob$
 --- anchor
 	if !j.IsComplete() || app.postProcAdmissions.has(j) {
 --- replace
@@ -34,6 +37,7 @@ file internal/app/app.go
 
 [the download report names the wrong state it reports from]
 file internal/app/app.go
+run ^TestCompleteFinalizedFile_ReportsFetchingToAssessing$
 --- anchor
 	return true, rep.AdvanceFrom(j, job.Fetching, job.Assessing)
 --- replace
@@ -42,6 +46,7 @@ file internal/app/app.go
 
 [a file completion reports the download past the owner]
 file internal/app/app.go
+run ^TestCompleteFinalizedFile_AdmittedJobIsNotReportedDownloaded$
 --- anchor
 	if reported, err := app.reportDownloadComplete(j, app.dispatcher); reported {
 --- replace
@@ -51,6 +56,7 @@ file internal/app/app.go
 
 [the Fetching worker reports the download past the owner]
 file internal/app/runner.go
+run ^TestRunFetch_ReportsACompleteJob$
 --- anchor
 	if reported, err := r.app.reportDownloadComplete(j, r.report); reported {
 --- replace
@@ -60,6 +66,7 @@ file internal/app/runner.go
 
 [the Assessing worker settles its verdict Failed]
 file internal/app/runner.go
+run ^TestRetryHistoryJob_CompleteJobPassesThroughAssessing$
 --- anchor
 	if reasons := r.app.postProcAdmissions.takeDeferred(j); len(reasons) > 0 {
 --- replace
@@ -68,6 +75,7 @@ file internal/app/runner.go
 
 [the job already in history is not dropped before the first tick]
 file internal/app/startup_reconcile.go
+run ^TestRestart_DropsAJobAlreadyInHistoryBeforeItIsTicked$
 --- anchor
 		app.dropJobAlreadyInHistory(ctx, row.ID)
 	}
@@ -80,6 +88,7 @@ file internal/app/startup_reconcile.go
 
 [a cancelled startup goes on dropping and sweeping jobs]
 file internal/app/startup_reconcile.go
+run ^TestReconcileBeforeFirstTick_StopsOnACancelledContext$
 --- anchor
 		if err := ctx.Err(); err != nil {
 			return fmt.Errorf("app: startup reconciliation aborted: %w", err)
@@ -94,6 +103,7 @@ file internal/app/startup_reconcile.go
 
 [a cancelled startup reaches one more job before it stops]
 file internal/app/startup_reconcile.go
+run ^TestReconcileBeforeFirstTick_StopsOnACancelledContext$
 --- anchor
 		if err := ctx.Err(); err != nil {
 			return fmt.Errorf("app: startup reconciliation aborted: %w", err)
