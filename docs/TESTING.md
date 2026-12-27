@@ -47,9 +47,10 @@ quality gates). The mutation sweep itself lives in
   balance makespan across workers. Before launching workers, `scripts/mutate
   -baseline` runs inside the snapshot worktree (`wt-0`), compiles each unique
   `(pkg, tags)` once with `go test -c` under the workers' `-gcflags`, and
-  executes every distinct `run` filter unmutated with its tightest spec timeout,
-  `-parallel`, and worker `GOMAXPROCS`, allowing every worker job to pass
-  `-skip-baseline`.
+  executes every distinct effective baseline `run` filter (`baselineRuns`:
+  top-level `run` plus any per-mutation `run` not covered by it) unmutated
+  with its tightest spec timeout, `-parallel`, and worker `GOMAXPROCS`,
+  allowing every worker job to pass `-skip-baseline`.
 - `MUTATE_GOMAXPROCS=<n>`: `GOMAXPROCS` for each mutation worker process
   (default 2 on >=24 cores, 1 otherwise). On <24 core hosts, `GOMAXPROCS=1`
   guarantees total worker concurrency stays strictly within physical core

@@ -218,8 +218,9 @@ if [ -n "${MUTATE_GCFLAGS+x}" ]; then MUTATE_GCFLAGS_ARGS=(-gcflags "$MUTATE_GCF
 
 # Partition heavy specs into chunks to eliminate tail stragglers and minimize makespan.
 # All jobs pass -skip-baseline because the pre-sweep baseline below verifies
-# every distinct (pkg, tags, run) filter unmutated, at its tightest spec
-# timeout, in wt-0 before workers start.
+# every distinct effective baseline (pkg, tags, run) filter (top-level `run`
+# plus any per-mutation `run` not covered by it) unmutated, at its tightest
+# spec timeout, in wt-0 before workers start.
 MAX_CHUNK_MUTATIONS="${MUTATE_MAX_CHUNK:-5}"
 if ! [[ "$MAX_CHUNK_MUTATIONS" =~ ^[0-9]+$ ]] || [ "$MAX_CHUNK_MUTATIONS" -lt 1 ]; then
     echo -e "${RED}ERROR: MUTATE_MAX_CHUNK must be a positive integer, got '$MAX_CHUNK_MUTATIONS'${NC}" >&2
