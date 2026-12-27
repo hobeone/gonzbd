@@ -42,7 +42,7 @@ func buildTLSConfig(host string, verify config.SSLVerify, ciphers string) (*tls.
 		cfg.CipherSuites = suites
 		// Per spec §3.3: custom cipher list forces TLS 1.2 max because
 		// Go's CipherSuites config is ignored under TLS 1.3.
-		cfg.MaxVersion = tls.VersionTLS12
+		cfg.MaxVersion = tls.VersionTLS12 //nolint:gosec // G402: custom cipher list requires TLS 1.2 max because Go ignores CipherSuites under TLS 1.3
 	}
 
 	switch verify {
