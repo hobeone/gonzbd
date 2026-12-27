@@ -59,7 +59,7 @@ func checkSpecAnchors(root, displaySpec, specPath string) ([]anchorIssue, error)
 }
 
 // discoverSpecs finds every mutation spec belonging to this checkout, the
-// same way scripts/run_tests.sh does: `git ls-files`, not `find` or
+// same way scripts/run_mutate_sweep.sh does: `git ls-files`, not `find` or
 // filepath.Walk. Both of those descend into the gitignored
 // `.claude/worktrees/` — a sibling checkout, possibly on another branch —
 // whose specs would then be read from there and checked against THIS tree's
@@ -68,7 +68,7 @@ func checkSpecAnchors(root, displaySpec, specPath string) ([]anchorIssue, error)
 // `git ls-files` cannot leave the current worktree.
 //
 // `--others --exclude-standard` keeps a newly written, not-yet-staged spec in
-// scope, matching run_tests.sh's own reason for the same flags.
+// scope, matching run_mutate_sweep.sh's own reason for the same flags.
 func discoverSpecs(root string) ([]string, error) {
 	cmd := exec.Command("git", "ls-files", "--cached", "--others", "--exclude-standard", "--", "*testdata/*.spec")
 	cmd.Dir = root

@@ -17,7 +17,7 @@ const runLockName = "gonzbd-mutate.lock"
 // runLockPath is where a working tree's run lock lives: the path
 // `git rev-parse --git-path gonzbd-mutate.lock` names when run in root. That
 // is inside the tree's own git dir, which is per worktree (so sibling
-// worktrees do not block each other, and scripts/run_tests.sh's
+// worktrees do not block each other, and scripts/run_mutate_sweep.sh's
 // one-worktree-per-worker sweep is not serialized), outside the work tree's
 // status, and independent of TMPDIR. A root that is not a git checkout
 // falls back to a file inside root, which is where a test's t.TempDir()

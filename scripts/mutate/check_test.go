@@ -180,7 +180,7 @@ func TestDiscoverSpecs_FindsTrackedAndUntrackedButNotOutsideTestdata(t *testing.
 	git("commit", "-q", "-m", "seed")
 
 	// Untracked but not ignored must still be discovered — the same reason
-	// run_tests.sh passes --others --exclude-standard: a spec just written
+	// run_mutate_sweep.sh passes --others --exclude-standard: a spec just written
 	// and not yet staged must not be silently skipped.
 	untracked := filepath.Join(dir, "internal/foo/testdata/untracked.spec")
 	mustWrite(t, untracked, "pkg ./p/\n")

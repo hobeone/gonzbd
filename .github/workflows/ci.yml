@@ -103,23 +103,11 @@ jobs:
       - name: Test double leakage check
         run: go run scripts/check_test_doubles/main.go --all
 
-      - name: Mutation anchor check
-        # Resolves every anchor in every spec without compiling, running a
-        # test, or writing anything, so a stale or ambiguous anchor fails
-        # fast, before the much slower per-spec mutation run below.
-        run: go run ./scripts/mutate --check-all
-
       - name: Mutation specs check
-        run: |
-          # Discovery goes through git, not `find`: a spec is only meaningful
-          # against the tree it was written for, and `scripts/mutate` roots
-          # itself on the CWD's repository rather than on the spec's location.
-          # Spec discovery pattern is shared with scripts/run_tests.sh, which
-          # explains the failure this prevents (a nested worktree's specs run
-          # against this tree; CI runs them sequentially in its checkout).
-          git ls-files --cached --others --exclude-standard -- '*testdata/*.spec' | sort -u | while read -r spec; do
-            go run ./scripts/mutate "$spec"
-          done
+        # Runs --check-all, a compile-once pre-sweep baseline in snapshot wt-0,
+        # and all specs in parallel git worktrees via a single pre-built mutate
+        # binary — the same runner scripts/run_tests.sh calls.
+        run: ./scripts/run_mutate_sweep.sh
 
       - name: Mutex-held-during-I/O check
         run: go run scripts/check_lock_io/main.go

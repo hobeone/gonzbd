@@ -22,7 +22,9 @@ running or modifying tests.**
 `scripts/run_tests.sh` runs the full suite with a single command: unit →
 integration → crash-consistency → UI vitest → `bun run build` → uitest
 sequentially. Use it as the canonical pre-commit gate (matches CLAUDE.md
-quality gates).
+quality gates). The mutation sweep itself lives in
+`scripts/run_mutate_sweep.sh` (called by both `scripts/run_tests.sh` and
+`.github/workflows/ci.yml`, and runnable standalone).
 
 #### Environment Variables
 
@@ -38,7 +40,8 @@ quality gates).
   changed file that is neither `.go`, `.md`, nor a spec selects every spec. It
   is a loop for iterating, not the final gate before merge.
 - `MUTATE_PARALLEL_WORKERS=<n>`: Number of parallel git worktrees running
-  `scripts/mutate` (default `3/4 * NUM_CPUS`, clamped to 4..16).
+  `scripts/mutate` (default `3/4 * NUM_CPUS` clamped to 4..16 on >=4 CPUs,
+  `NUM_CPUS` otherwise).
 - `MUTATE_MAX_CHUNK=<n>`: Maximum mutations per chunk (default 5).
   Heavy specs are partitioned into chunks to eliminate tail stragglers and
   balance makespan across workers. Before launching workers, `scripts/mutate

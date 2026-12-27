@@ -90,11 +90,11 @@
 // and it compiles nothing unless a spec's pkg is a pattern or GOFLAGS is set,
 // the two cases listTests hands to `go test -list`. -check-all does the same
 // over every spec this checkout has, found
-// the way scripts/run_tests.sh finds them: `git ls-files --cached --others
+// the way scripts/run_mutate_sweep.sh finds them: `git ls-files --cached --others
 // --exclude-standard -- '*testdata/*.spec'`, never `find` or filepath.Walk —
 // both descend into the gitignored `.claude/worktrees/` and would check a
-// sibling branch's specs against this tree's source (see run_tests.sh's own
-// comment on this, which this command's discovery matches on purpose).
+// sibling branch's specs against this tree's source (see run_mutate_sweep.sh's
+// own comment on this, which this command's discovery matches on purpose).
 //
 // # One run per working tree
 //
@@ -108,9 +108,10 @@
 // -baseline-all also take the lock so they cannot test a tree while another
 // run is mutating it. -check, -check-all and -affected only read static files,
 // so they never take it. The key is the tree, not the repository: sibling
-// worktrees do not block each other, which is what lets scripts/run_tests.sh
-// run one worker per worktree in parallel. The kernel releases an flock when
-// the process dies, so a killed run leaves no stale lock.
+// worktrees do not block each other, which is what lets
+// scripts/run_mutate_sweep.sh run one worker per worktree in parallel.
+// The kernel releases an flock when the process dies, so a killed run leaves
+// no stale lock.
 //
 // # The wait budget
 //
@@ -1345,7 +1346,7 @@ GONZBD_TEST_WAIT=3s, -parallel N, and -test-procs N for GOMAXPROCS).
 -parallel N passes -parallel N to the go test runs that execute tests: the
 baseline, each mutation and the package-wide re-runs. Left unset,
 go test uses GOMAXPROCS, which a caller that caps GOMAXPROCS to share a machine
-between workers (scripts/run_tests.sh) turns into a cap on tests that only wait.
+between workers (scripts/run_mutate_sweep.sh) turns into a cap on tests that only wait.
 
 -gcflags FLAGS passes -gcflags=FLAGS to the same go test runs. Every mutation
 rebuilds the package under test, so the default '-N -l' (no optimization, no
@@ -1388,7 +1389,7 @@ are found by reading the package's test files, not by compiling them, unless
 the pkg line is a pattern or GOFLAGS is set. -check-all does the same over
 every spec this checkout
 has, discovered with 'git ls-files --cached --others --exclude-standard --
-*testdata/*.spec' — the same command scripts/run_tests.sh uses, and for the
+*testdata/*.spec' — the same command scripts/run_mutate_sweep.sh uses, and for the
 same reason: 'find' and filepath.Walk both descend into the gitignored
 .claude/worktrees/ and would check a sibling branch's specs against this
 tree's source.
