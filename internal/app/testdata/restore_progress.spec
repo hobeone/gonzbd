@@ -160,17 +160,6 @@ run TestRestoreProgress_SeedsNoDoneBit
 		}
 --- end
 
-[a bad row fails the whole call]
-file internal/durability/progress.go
-run TestRestoreProgress_AnUnreadableRowCostsOnlyItsJob
---- anchor
-			unreadable[jobID] = err
-			delete(rows, jobID)
-			continue
---- replace
-			return nil, nil, err
---- end
-
 [the restore pass ignores the unreadable set]
 file internal/app/restore_progress.go
 run TestRestoreProgress_AnUnreadableRowCostsOnlyItsJob

@@ -31,14 +31,6 @@ file internal/unpack/sevenzip.go
 		args = append(args, "-aos")
 --- end
 
-[publish skips a name the output directory holds]
-file internal/unpack/snapshot.go
---- anchor
-		if opts.OneFolder && !opts.OverwriteFiles {
---- replace
-		if false {
---- end
-
 [publish creates the stage's directories under OneFolder]
 file internal/unpack/snapshot.go
 --- anchor

@@ -1,10 +1,10 @@
 pkg ./internal/par2/
 run TestIdentify|TestAssess|TestApplyRenames|TestVerifyIdentified|TestComputeHash16k|TestRelocateFile|TestJoinKey
 
-# Identify is a pure function over a directory and a par2 manifest, so every
-# one of its properties is expressible as a mutation. These five cover the
-# claims the design rests on; a test suite that survives any of them is
-# asserting something weaker than it reads.
+# Identify is a pure function over a directory and a par2 manifest, so its
+# properties are expressible as mutations. Each block below covers one claim
+# the design rests on; a test suite that survives any of them is asserting
+# something weaker than it reads.
 
 # The property that makes extending identification to flat sets safe at all.
 # The matchers this replaces relocated a file as an inseparable part of
@@ -221,9 +221,12 @@ file internal/par2/assess.go
 # Verification must join on the BASENAME. Joining on the full path misses a
 # file a previous run already relocated -- identification answers
 # "Screens/shot.jpg" where the caller still says "shot.jpg" -- and reports an
-# intact file unverified, which every caller reads as damage.
+# intact file unverified, which every caller reads as damage. Run against
+# TestAssess_VerifiesAFileAPreviousRunRelocated rather than TestJoinKey so the
+# behavioural consequence is pinned instead of the helper's own return value.
 [the identification/CRC join uses the full path]
 file internal/par2/assess.go
+run ^TestAssess_VerifiesAFileAPreviousRunRelocated$
 --- anchor
 	return filepath.Base(filepath.ToSlash(name))
 --- replace

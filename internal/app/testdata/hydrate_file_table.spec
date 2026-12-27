@@ -23,23 +23,6 @@ run TestRestoreProgress_BuildsTheFileTableFromJobFiles
 			_ = ft
 --- end
 
-# A restored job holds a table from the start, so a hydration that branched on
-# the table would never verify it.
-[the hydration branches on the file table instead of the Verified flag]
-file internal/app/residency.go
-run TestRestoreProgress_BuildsTheFileTableFromJobFiles
---- anchor
-	if j.AllVerified() {
-		_, err := j.AttachArticles(m, nil)
-		return err
-	}
---- replace
-	if ft != nil {
-		_, err := j.AttachArticles(m, nil)
-		return err
-	}
---- end
-
 # A verification that faults must leave the job as it found it, or the job is
 # resident on articles nothing verified.
 [the articles are attached before the record is verified]

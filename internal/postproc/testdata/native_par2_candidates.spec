@@ -9,11 +9,3 @@ file internal/postproc/stage_repair.go
 	allFiles, _ := par2.CandidateFiles(job.DownloadDir)
 	res, err := par2.GoRepair(ctx, log, main, allFiles, func(line string) {
 --- end
-
-[repairSets stops excluding pending deletions from the candidates]
-file internal/postproc/stage_repair.go
---- anchor
-	dataFiles = slices.DeleteFunc(dataFiles, job.isPendingDeletion)
---- replace
-	_ = slices.DeleteFunc[[]string, string]
---- end

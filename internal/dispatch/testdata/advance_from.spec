@@ -1,26 +1,6 @@
 pkg ./internal/dispatch/
 run ^(TestAdvanceFrom_LateReportLeavesTheNextStatesWorkerAlone|TestAdvanceFrom_UnlaunchedReportLaunchesTheNextStateOnce|TestAdvanceFrom_RecordedNextIsStale|TestAdvanceFrom_RefusedVerdictSettlesFailed|TestAdvanceFrom_NoVerdictIsRefused|TestAdvanceFrom_OtherInstanceIsNotFound|TestYieldedFrom_ReleasesOnlyTheNamedState|TestClearLaunchedFor_LeavesALaterInstancesClaim|TestDispatcherHandoff_NamesItsDoorAndRefusesStaleReports)$
 
-# AdvanceFrom and YieldedFrom, the state-scoped exit reports. The first
-# mutation is the double launch: a report for a state the job has left parks
-# the next state's worker and clears its claim.
-
-[a report for a state the job has left still acts]
-file internal/sched/advance.go
---- anchor
-	if !s.IsOpen() || s.State.State != from || s.State.Next != job.StateUnset {
---- replace
-	if !s.IsOpen() || s.State.Next != job.StateUnset {
---- end
-
-[a report for a job whose next is recorded still acts]
-file internal/sched/advance.go
---- anchor
-	if !s.IsOpen() || s.State.State != from || s.State.Next != job.StateUnset {
---- replace
-	if !s.IsOpen() || s.State.State != from {
---- end
-
 [the report does not release its worker's claim]
 file internal/dispatch/worker.go
 --- anchor

@@ -1,22 +1,16 @@
 pkg ./internal/nntp/
 run ^TestBuildTLSConfig_LoadedServerWithoutSSLVerifyVerifies$
 
-[a loaded server that omits ssl_verify gets the zero value]
-file internal/config/servers.go
---- anchor
-	return ServerConfig{SSLVerify: DefaultSSLVerify}
---- replace
-	return ServerConfig{}
---- end
+# Caller-side pin for NNTP TLS verification on loaded servers (config's default
+# SSLVerifyHostname parsing is pinned in internal/config/testdata/server_ssl_verify_default.spec).
 
-[Load keeps the strict pass's zero-filled servers]
-file internal/config/loader.go
+[buildTLSConfig skips verification for SSLVerifyHostname/SSLVerifyStrict]
+file internal/nntp/tls.go
 --- anchor
-	if servers != nil {
-		cfg.Servers = servers
-	}
+	case config.SSLVerifyHostname, config.SSLVerifyStrict:
+		// Both rely on the default chain+hostname verification. The
 --- replace
-	if false {
-		cfg.Servers = servers
-	}
+	case config.SSLVerifyHostname, config.SSLVerifyStrict:
+		cfg.InsecureSkipVerify = true
+		// Both rely on the default chain+hostname verification. The
 --- end

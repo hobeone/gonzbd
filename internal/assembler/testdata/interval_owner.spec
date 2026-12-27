@@ -1,5 +1,5 @@
 pkg ./internal/assembler/
-run TestOverlap_PartialRangeOverlapIsRefused|TestOwnedRanges_IntersectionIsOwned|TestFileWriter_FaultedWriteOwnsNothing|TestOverlap_ArrivalStartingBeforeTheIncumbentIsRefused|TestOverlap_ZeroLengthArrivalInsideOwnedRangeIsAccepted
+run TestOverlap_PartialRangeOverlapIsRefused|TestOwnedRanges_IntersectionIsOwned|TestFileWriter_FaultedWriteOwnsNothing|TestOverlap_ArrivalStartingBeforeTheIncumbentIsRefused|TestOverlap_ZeroLengthArrivalInsideOwnedRangeIsAccepted|TestFaultedIncumbent_TakenOverThenRedeliveryRefused
 
 [intersection never reported]
 file internal/assembler/ranges.go
@@ -11,6 +11,17 @@ file internal/assembler/ranges.go
 
 [range claimed before the write returned]
 file internal/assembler/filewriter.go
+run ^TestFileWriter_FaultedWriteOwnsNothing$
+--- anchor
+	_, err := w.writeAt(data, off)
+--- replace
+	w.owned.claim(Range{Off: off, Len: int64(len(data))}, id)
+	_, err := w.writeAt(data, off)
+--- end
+
+[a faulted incumbent claims its range before the write returns]
+file internal/assembler/filewriter.go
+run ^TestFaultedIncumbent_TakenOverThenRedeliveryRefused$
 --- anchor
 	_, err := w.writeAt(data, off)
 --- replace
@@ -24,18 +35,4 @@ file internal/assembler/assembler.go
 	if _, settled := f.w.owned.ownerOf(rng); settled {
 --- replace
 	if _, settled := f.w.owned.ownerOf(Range{Off: rng.Off, Len: min(rng.Len, 1)}); settled {
---- end
-
-[claim records an empty range]
-file internal/assembler/ranges.go
---- anchor
-	if r.Len <= 0 {
-		return
-	}
-	lo := sort.Search(
---- replace
-	if false {
-		return
-	}
-	lo := sort.Search(
 --- end

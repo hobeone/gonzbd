@@ -4,7 +4,7 @@ run TestRemoveJob_(ReleasesARunningPostProcessingJob|ReleasesAQueuedPostProcessi
 # The release of a cancelled post-processing job's launch claim
 # (jobFinalizer.cancelled). CancelJob and YieldedJob are each pinned removed
 # (error(nil)) and pinned by instance rather than by ID.
-# postProcAdmissions.release (job_finalizer.go:70) is pinned in
+# postProcAdmissions.release (job_finalizer.go:130) is pinned in
 # postproc_admission.spec, not here. One property has no mutation here: the
 # ordering of its cancel before its yield. A tick relaunching the parked job
 # in that gap could not be produced deterministically, so the ordering is
@@ -56,14 +56,6 @@ file internal/app/job_finalizer.go
 --- replace
 	warnUnlessGone(app.log, "postproc cancel: cancelling the job failed", id,
 		app.dispatcher.Cancel(id))
---- end
-
-[a vanished instance is reported as a failure]
-file internal/app/dispatch_refusal.go
---- anchor
-	if errors.Is(err, dispatch.ErrNotFound) {
---- replace
-	if errors.Is(err, dispatch.ErrNotFound) && false {
 --- end
 
 [a failure is not logged]

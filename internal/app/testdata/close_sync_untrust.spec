@@ -3,16 +3,8 @@ run TestLooseRecord_FailedCloseSyncReturnsArticlesToOutstanding|TestLooseRecord_
 
 # An article a failed close-time fsync covered was marked Done by the recorder
 # when its WriteAt returned. The failed fsync untrusts its file, which is what
-# clears that Done bit and withdraws the buffered row.
-
-[the close-handles arm does not untrust a file whose fsync failed]
-file internal/assembler/assembler.go
---- anchor
-				closeErr = errors.Join(closeErr, cerr)
-				a.noteFileUntrusted(f.owner, k.fileIdx)
---- replace
-				closeErr = errors.Join(closeErr, cerr)
---- end
+# clears that Done bit and withdraws the buffered row. (The assembler-side
+# fsync untrust triggers are pinned in internal/assembler/testdata/fsync_untrust.spec.)
 
 [the untrust leaves the articles Done in memory]
 file internal/app/record.go
@@ -28,16 +20,4 @@ file internal/app/record.go
 	if fv.DeleteAll || len(fv.DeleteArtIdxs) > 0 {
 --- replace
 	if false {
---- end
-
-[worker exit does not untrust a file whose fsync failed]
-file internal/assembler/assembler.go
---- anchor
-		if err := a.syncAndClose(f); err != nil {
-			a.noteFileUntrusted(f.owner, k.fileIdx)
-		}
---- replace
-		if err := a.syncAndClose(f); err != nil {
-			_ = k
-		}
 --- end

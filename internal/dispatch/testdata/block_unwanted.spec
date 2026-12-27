@@ -52,6 +52,18 @@ file internal/dispatch/registry.go
 
 [ResumeJob lets go of d.mu between deciding and setting the intent]
 file internal/dispatch/registry.go
+run TestResumeJob_Racing
+--- anchor
+		d.resumeDecidedHook()
+--- replace
+		d.mu.Unlock()
+		d.resumeDecidedHook()
+		d.mu.Lock()
+--- end
+
+[ResumeJobByUser lets go of d.mu between deciding and setting the intent]
+file internal/dispatch/registry.go
+run TestResumeJobByUser_Racing
 --- anchor
 		d.resumeDecidedHook()
 --- replace

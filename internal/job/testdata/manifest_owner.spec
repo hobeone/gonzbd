@@ -25,14 +25,6 @@ file internal/job/manifest.go
 	if want := ft.TotalArticles(); len(articles) > want {
 --- end
 
-[AttachArticles stops comparing the manifest's table with the job's]
-file internal/job/content.go
---- anchor
-	if m.Files() != j.fileTable {
---- replace
-	if false {
---- end
-
 [the Message-ID re-check is dropped from DecodeArticles]
 file internal/job/manifest.go
 --- anchor

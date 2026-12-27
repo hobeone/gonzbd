@@ -1,14 +1,6 @@
 pkg ./internal/dispatch/
 run TestSetName_RefusesAJobThatHasStarted
 
-[a started job may be renamed]
-file internal/job/job.go
---- anchor
-	if j.DownloadBegun() { // takes contentMu, the inner lock
---- replace
-	if false {
---- end
-
 [a started job's refusal is not ErrJobStarted]
 file internal/dispatch/registry.go
 --- anchor

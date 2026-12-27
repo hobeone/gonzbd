@@ -45,9 +45,9 @@ file internal/app/app.go
 --- end
 
 # A verdict that moves the policy no longer marks the job itself: the policy's
-# one writer records the change and the recorder's flush takes it (#858).
-# fetch_policy_record.spec neuters each half against
-# TestPermanentArticleFailure_LeavesTheVolumeHeldUntilReleased, and
+# one writer records the change (pinned in internal/job/testdata/fetch_policy_changes.spec)
+# and the recorder's flush takes it (#858, pinned in fetch_policy_record.spec against
+# TestPermanentArticleFailure_LeavesTheVolumeHeldUntilReleased), while
 # TestMaybeReleaseRecoveryVolumes_MarksThePolicyForCheckpointing, run here,
 # pins that both verdicts' changes are taken.
 

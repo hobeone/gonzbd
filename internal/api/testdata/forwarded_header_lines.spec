@@ -1,26 +1,23 @@
 pkg ./internal/api/
 run ^(TestRequestScheme_RepeatedForwardingLines|TestCallerLevel_RepeatedForwardedForLine)$
 
-[the cookie gate reads X-Forwarded-For from its first line only]
-file internal/config/trust.go
+# Caller-side pins for API trust/scheme delegation to internal/config (the
+# header-line parsing itself is pinned in internal/config/testdata/forwarded_header_lines.spec).
+
+[cookie auth skips config.IsTrustedRequest]
+file internal/api/middleware.go
+run ^TestCallerLevel_RepeatedForwardedForLine$
 --- anchor
-		XForwardedFor: joinedValues(h, "X-Forwarded-For"),
+		if trusted, reason := config.IsTrustedRequest(r, cfg.TrustedRanges, cfg.VerifyXFF, cfg.ForwardHeader); !trusted {
 --- replace
-		XForwardedFor: h.Get("X-Forwarded-For"),
+		if trusted, reason := true, ""; !trusted {
 --- end
 
-[requestScheme reads proto= from the first Forwarded line only]
-file internal/config/trust.go
+[requestScheme bypasses config.RequestScheme]
+file internal/api/middleware.go
+run ^TestRequestScheme_RepeatedForwardingLines$
 --- anchor
-		for _, proto := range forwardedProtos(r.Header) {
+	return config.RequestScheme(r, cfg.TrustedRanges, cfg.VerifyXFF, cfg.ForwardHeader)
 --- replace
-		for _, proto := range forwardedProtos(http.Header{"Forwarded": {r.Header.Get("Forwarded")}}) {
---- end
-
-[requestScheme reads X-Forwarded-Proto/X-Forwarded-Scheme from the first line only]
-file internal/config/trust.go
---- anchor
-	for _, line := range h.Values(name) {
---- replace
-	for _, line := range []string{h.Get(name)} {
+	return "http"
 --- end

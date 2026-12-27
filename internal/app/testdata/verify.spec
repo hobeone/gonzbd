@@ -1,5 +1,5 @@
 pkg ./internal/app/
-run ^(TestVerifyJobFiles_Outcomes|TestVerifyJobFiles_ReadFaultChangesNothing|TestVerifyJobFiles_FsyncErrorUntrustsTheFile|TestVerifyJobFiles_RetryDoesNotFinishOverAnIntersectionFailure|TestFinishFileByPath|TestFinishFileByPath_FsyncsOnlyAfterATruncate|TestFileFinishable|TestResolveRows|TestResolveRows_ALongRowReachesAKeptRowAfterIt|TestReadBackFile_ReadsARowLongerThanTheBuffer|TestFinishIfResolved|TestVerifyJobFiles_CancelChangesNothing|TestVerifyJobFiles_OpenErrorIsAFault|TestVerifyJobFiles_MissingDirectoryIsAFault|TestVerifyJobFiles_OpensTheResolversPath|TestVerifyJobFiles_LeavesAFileWithNoRowsUntouched)$
+run ^(TestVerifyJobFiles_Outcomes|TestVerifyJobFiles_ReadFaultChangesNothing|TestVerifyJobFiles_FsyncErrorUntrustsTheFile|TestVerifyJobFiles_RetryDoesNotFinishOverAnIntersectionFailure|TestFinishFileByPath_FsyncsOnlyAfterATruncate|TestFileFinishable|TestResolveRows|TestResolveRows_ALongRowReachesAKeptRowAfterIt|TestReadBackFile_ReadsARowLongerThanTheBuffer|TestFinishIfResolved|TestVerifyJobFiles_CancelChangesNothing|TestVerifyJobFiles_OpenErrorIsAFault|TestVerifyJobFiles_MissingDirectoryIsAFault|TestVerifyJobFiles_OpensTheResolversPath|TestVerifyJobFiles_LeavesAFileWithNoRowsUntouched)$
 
 [(a) a CRC mismatch treated as a match]
 file internal/app/verify.go
@@ -17,15 +17,6 @@ run ^TestVerifyJobFiles_FsyncErrorUntrustsTheFile$
 	if fsyncFile(fh) != nil {
 --- replace
 	if false {
---- end
-
-[(c) the maxEnd > 0 guard dropped]
-file internal/fsutil/shrink.go
-run ^TestFinishFileByPath_FsyncsOnlyAfterATruncate$
---- anchor
-	if end > 0 {
---- replace
-	if true {
 --- end
 
 [(c2) the fsync after the truncate skipped]
@@ -47,15 +38,6 @@ run ^TestFinishFileByPath_FsyncsOnlyAfterATruncate$
 	if err != nil || !shrunk {
 --- replace
 	if err != nil || !shrunk && false {
---- end
-
-[(c3) the truncate skipped]
-file internal/fsutil/shrink.go
-run ^TestFinishFileByPath$
---- anchor
-			if err := f.Truncate(end); err != nil {
---- replace
-			if err := error(nil); err != nil {
 --- end
 
 [(d) an EIO falls through to the delete path]

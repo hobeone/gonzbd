@@ -47,16 +47,6 @@ file internal/app/app.go
 	admitted := true
 --- end
 
-[RetryHistoryJob's deferred manifest cleanup neutered]
-file internal/app/app.go
---- anchor
-		app.reclaim(delCtx, jobID)
-	}()
---- replace
-		_ = delCtx
-	}()
---- end
-
 [RetryHistoryJob's cleanup narrowed back to the dispatcher's failure alone]
 file internal/app/app.go
 --- anchor

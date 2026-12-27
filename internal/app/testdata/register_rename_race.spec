@@ -2,16 +2,8 @@ pkg ./internal/app/
 run TestRegisterFile_RenameBetweenNameReadAndFilenameWrite$|TestRegisterFile_GivesUpAfterRenamesKeepWinning$|TestRegisterFile_DoesNotRetryOtherFailures$
 
 # A rename accepted between registerFile's read of the job's name and its
-# recording of the file's filename must leave the file under the new name
-# (#838). The hooked test runs the rename in that window.
-
-[the filename is recorded whatever the name now is]
-file internal/job/content.go
---- anchor
-	if j.name != name {
---- replace
-	if false {
---- end
+# recording of the file's filename must retry under the new name (#838).
+# (RecordFileFilename's own name check is pinned in internal/job/testdata/rename_record.spec.)
 
 [registerFile does not retry a stale name]
 file internal/app/pipeline.go

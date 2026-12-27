@@ -1,14 +1,6 @@
 pkg ./internal/app/
 run TestBuildHistoryEntry_FinalizeFailureUsesDownloadDir
 
-[FailMsg alone does not mark history entry Failed]
-file internal/postproc/stages.go
---- anchor
-	return j.ParError || j.UnpackError || j.FailMsg != ""
---- replace
-	return j.ParError || j.UnpackError
---- end
-
 [the history entry ignores a failed job]
 file internal/app/history_helper.go
 --- anchor

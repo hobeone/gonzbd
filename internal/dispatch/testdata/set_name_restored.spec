@@ -11,11 +11,3 @@ file internal/dispatch/registry.go
 	}
 	wasResident := j.Resident()
 --- end
-
-[a restored job with a recorded filename is not refused once loaded]
-file internal/job/content.go
---- anchor
-		if j.progress.files[i].Filename != "" {
---- replace
-		if j.progress.files[i].Filename != "" && i < 0 {
---- end

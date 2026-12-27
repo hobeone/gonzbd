@@ -1,6 +1,7 @@
 # Red check for #1033: a job the fail action blocked is filed after a restart
-# whose hydration hit a storage fault, and the user's resume of the parked job
-# does not approve it. Each half of the fix is reverted on its own.
+# whose hydration hit a storage fault, and its queue-only owed state is mapped
+# via ForHistory when written to history. The dispatcher's resume-approval
+# guards are pinned in internal/dispatch/testdata/{block_unwanted,unwanted_approval}.spec.
 #
 #     go run ./scripts/mutate internal/app/testdata/owed_filing_fault_resume.spec
 
@@ -14,24 +15,6 @@ file internal/app/unwanted.go
 	if !ok || row.Header.Unwanted != unwanted.StateFailOwed {
 --- replace
 	if !ok || !row.Header.Unwanted.Blocked() || j.Intent() != job.IntentRun {
---- end
-
-[the fail action's move records a block the user's resume approves]
-file internal/dispatch/registry.go
---- anchor
-	e.h.Unwanted = unwanted.StateFailOwed
---- replace
-	e.h.Unwanted = unwanted.StateBlocked
---- end
-
-[the user's resume approves a job owed its filing]
-file internal/dispatch/registry.go
---- anchor
-	if e.h.Unwanted == unwanted.StateBlocked {
-		if !byUser {
---- replace
-	if e.h.Unwanted.Blocked() {
-		if !byUser {
 --- end
 
 [the history entry records the queue-only owed state]

@@ -10,8 +10,8 @@ file internal/directunpack/directunpack.go
 --- end
 
 # DirectUnpack extracts into a staging directory inside the job directory;
-# these re-enable link creation in the extractor it shares with
-# post-processing.
+# this re-enables hard-link creation over job files (symlink and file-reference
+# extraction are pinned in internal/unpack/testdata/rar_links.spec).
 
 [DirectUnpack creates hard-link members over job files]
 file internal/unpack/go_unrar.go
@@ -22,36 +22,6 @@ file internal/unpack/go_unrar.go
 		if fh.LinkType == rarengine.LinkHardLink {
 			_ = root.Remove(destRel)
 			return root.Link(fh.LinkTarget, destRel)
-		}
-		skipLinkEntry(fh, opts, log)
-		return nil
---- end
-
-[DirectUnpack creates symlink members]
-file internal/unpack/go_unrar.go
---- anchor
-		skipLinkEntry(fh, opts, log)
-		return nil
---- replace
-		if fh.LinkType == rarengine.LinkUnixSymlink {
-			return root.Symlink(fh.LinkTarget, destRel)
-		}
-		skipLinkEntry(fh, opts, log)
-		return nil
---- end
-
-[DirectUnpack copies file-reference members]
-file internal/unpack/go_unrar.go
---- anchor
-		skipLinkEntry(fh, opts, log)
-		return nil
---- replace
-		if fh.LinkType == rarengine.LinkFileCopy {
-			b, err := root.ReadFile(fh.LinkTarget)
-			if err != nil {
-				return err
-			}
-			return root.WriteFile(destRel, b, 0o600)
 		}
 		skipLinkEntry(fh, opts, log)
 		return nil

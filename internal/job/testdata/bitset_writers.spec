@@ -29,16 +29,3 @@ file internal/job/content.go
 		j.progress.clearEmitted(j.manifest, artIdx)
 		return nil
 --- end
-
-[setFailedBits stops setting the failed bit]
-file internal/job/progress.go
---- anchor
-	p.done.Set(i)
-	p.failed.Set(i)
-	p.emitted.Clear(i)
-	return true
---- replace
-	p.done.Set(i)
-	p.emitted.Clear(i)
-	return true
---- end

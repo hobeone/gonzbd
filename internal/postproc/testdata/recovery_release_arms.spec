@@ -43,17 +43,3 @@ file internal/postproc/filelist.go
 --- replace
 			fetchedVols, heldVols+0*recoveryVols, p.Par2ReleaseReason()))
 --- end
-
-# RecoveryReleased reports fetched only once a reason is recorded. With
-# on-demand par2 off every volume is FetchAlways from ingest, and the summary
-# must stay silent.
-
-[a FetchAlways volume counts as fetched with no reason recorded]
-file internal/job/progress.go
---- anchor
-	if p.par2ReleaseReason != "" {
-		fetched = total - held
---- replace
-	if p.par2ReleaseReason != "" || true {
-		fetched = total - held
---- end

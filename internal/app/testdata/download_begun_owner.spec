@@ -1,10 +1,11 @@
 pkg ./internal/app/
-run TestRenameJob_RefusedAfterAFailedFirstArticle|TestInstallVerification_FilenameWithoutRowsMarksBegun
+run ^(TestRenameJob_RefusedAfterAFailedFirstArticle|TestInstallVerification_FilenameWithoutRowsMarksBegun)$
 
 # #825: DownloadBegun reads the file registration (a resolved filename), which
 # the permanent-failure path sets, not the start stamp, which it does not.
 [DownloadBegun reverted to the start stamp or a done article]
 file internal/job/content.go
+run ^TestRenameJob_RefusedAfterAFailedFirstArticle$
 --- anchor
 	for i := range j.progress.files {
 		if j.progress.files[i].Filename != "" {
@@ -16,12 +17,15 @@ file internal/job/content.go
 	return !j.progress.downloadStarted.IsZero() || j.progress.articlesResolved > j.progress.articlesFailed
 --- end
 
-# The restart side: a recorded filename is restored even for a file with no
-# written rows, so a hydrated job still reports DownloadBegun.
-[the recorded filename not restored at verification]
-file internal/job/verification.go
+# Caller-side pin on the restart path: buildVerifications forwards the stored
+# filename to job.InstallVerification even for a file with no written rows
+# (job.InstallVerification's own restore is pinned in
+# internal/job/testdata/install_file_verification.spec).
+[buildVerifications drops the stored filename]
+file internal/app/residency.go
+run ^TestInstallVerification_FilenameWithoutRowsMarksBegun$
 --- anchor
-	if v.Filename != "" {
+			Filename:      f.Filename,
 --- replace
-	if false {
+			Filename:      "",
 --- end

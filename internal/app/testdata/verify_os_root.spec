@@ -76,11 +76,3 @@ file internal/app/verify.go
 --- replace
 	fh, err := root.OpenFile(loc.Name, os.O_RDWR, 0)
 --- end
-
-[the opens accept a hard link to a sibling]
-file internal/fsutil/nofollow_unix.go
---- anchor
-	if st.Nlink != 1 {
---- replace
-	if false {
---- end
