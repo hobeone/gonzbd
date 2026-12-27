@@ -46,6 +46,42 @@ file scripts/mutate/affected.go
 		if false && changedSpec[path.Clean(s)] {
 --- end
 
+[a deleted spec selects every spec instead of only whole-tree specs]
+file scripts/mutate/affected.go
+run ^TestAffectedSpecs_SelectsThroughTheTestBinarysPackages$
+--- anchor
+		case isDeletedSpec(root, c):
+--- replace
+		case false && isDeletedSpec(root, c):
+--- end
+
+[a deleted .spec outside testdata is ignored as a deleted spec]
+file scripts/mutate/affected.go
+run ^TestAffectedSpecs_SelectsThroughTheTestBinarysPackages$
+--- anchor
+	if path.Base(path.Dir(path.Clean(c))) != "testdata" || !strings.HasSuffix(c, ".spec") {
+--- replace
+	if !strings.HasSuffix(c, ".spec") {
+--- end
+
+[a deleted non-spec under testdata is ignored as a deleted spec]
+file scripts/mutate/affected.go
+run ^TestAffectedSpecs_SelectsThroughTheTestBinarysPackages$
+--- anchor
+	if path.Base(path.Dir(path.Clean(c))) != "testdata" || !strings.HasSuffix(c, ".spec") {
+--- replace
+	if path.Base(path.Dir(path.Clean(c))) != "testdata" {
+--- end
+
+[an existing unlisted .spec under testdata is treated as a deleted spec]
+file scripts/mutate/affected.go
+run ^TestAffectedSpecs_SelectsThroughTheTestBinarysPackages$
+--- anchor
+	return errors.Is(err, os.ErrNotExist)
+--- replace
+	return err == nil || errors.Is(err, os.ErrNotExist)
+--- end
+
 [a spec that cannot be read is skipped instead of reported]
 file scripts/mutate/affected.go
 --- anchor

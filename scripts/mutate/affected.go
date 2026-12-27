@@ -9,6 +9,7 @@ import (
 	"go/parser"
 	"go/token"
 	"io"
+	"os"
 	"os/exec"
 	"path"
 	"path/filepath"
@@ -75,11 +76,12 @@ func changedSince(root, ref string) ([]string, error) {
 //     shows the remaining test matches are inline string fixtures or assertion
 //     messages, while scripts/check_doc_citations already sets wholeTree).
 //
-// Any other changed file — not .go, not .md and not a spec — selects every
-// spec. Tests read data files by path at runtime: fixtures under
-// test/fixtures/, another package's testdata/, ui/src/. None of those reads is
-// visible in the import graph, so a data file is never attributed to a
-// package; go.mod and go.sum, which move every dependency, fall here too.
+// Any other changed file — not .go, not .md and not a spec (including a
+// deleted */testdata/*.spec) — selects every spec. Tests read data files by
+// path at runtime: fixtures under test/fixtures/, another package's
+// testdata/, ui/src/. None of those reads is visible in the import graph, so a
+// data file is never attributed to a package; go.mod and go.sum, which move
+// every dependency, fall here too.
 //
 // What it cannot see: a test that reads a .go file outside its own package's
 // directory by a path built at runtime, without running go or git. Of the
@@ -100,6 +102,7 @@ func affectedSpecs(root string, specs, changed []string) ([]string, error) {
 		switch {
 		case isSpec[c]:
 			changedSpec[c] = true
+		case isDeletedSpec(root, c):
 		case strings.HasSuffix(c, "_test.go"):
 			testDirs[path.Dir(c)] = true
 		case strings.HasSuffix(c, ".go"):
@@ -133,6 +136,16 @@ func affectedSpecs(root string, specs, changed []string) ([]string, error) {
 		}
 	}
 	return out, nil
+}
+
+// isDeletedSpec reports whether c matches the repository's */testdata/*.spec
+// convention (discoverSpecs) and no longer exists in root.
+func isDeletedSpec(root, c string) bool {
+	if path.Base(path.Dir(path.Clean(c))) != "testdata" || !strings.HasSuffix(c, ".spec") {
+		return false
+	}
+	_, err := os.Stat(filepath.Join(root, filepath.FromSlash(c)))
+	return errors.Is(err, os.ErrNotExist)
 }
 
 // specTouched applies affectedSpecs' rules to a spec whose own file did not

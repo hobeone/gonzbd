@@ -1,4 +1,4 @@
-# Small single-file mutation guards for cmd/gonzbd/main.go (larger topic specs live alongside).
+# Small single-file mutation guards for cmd/gonzbd/main.go.
 pkg ./cmd/gonzbd/
 run ^(TestDownloadDirFlagIsRejected|TestLoadOrCreateConfig_PersistsGeneratedKeys)$
 

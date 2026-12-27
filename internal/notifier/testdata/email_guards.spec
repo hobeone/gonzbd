@@ -1,4 +1,4 @@
-# Small single-file mutation guards for internal/notifier/email.go (larger topic specs live alongside).
+# Small single-file mutation guards for internal/notifier/email.go.
 pkg ./internal/notifier/
 run ^(TestSetConnDeadline|TestFinishSend_StopsAtTheRefusedRecipient)$
 
