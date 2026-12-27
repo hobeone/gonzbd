@@ -122,6 +122,30 @@ run ^TestBaseline_ArgsAndEnv$
 	}
 --- end
 
+[baselineTestEnv does not strip stale GOROOT]
+file scripts/mutate/baseline.go
+run ^TestBaseline_ArgsAndEnv$
+--- anchor
+		case goroot != "" && strings.HasPrefix(kv, "GOROOT="):
+			continue
+--- replace
+		case false && goroot != "" && strings.HasPrefix(kv, "GOROOT="):
+			continue
+--- end
+
+[baselineTestEnv does not append GOROOT]
+file scripts/mutate/baseline.go
+run ^TestBaseline_ArgsAndEnv$
+--- anchor
+	if goroot != "" {
+		out = append(out, "GOROOT="+goroot)
+	}
+--- replace
+	if false && goroot != "" {
+		out = append(out, "GOROOT="+goroot)
+	}
+--- end
+
 [baselineTestEnv does not prepend GOROOT/bin to PATH]
 file scripts/mutate/baseline.go
 run ^TestBaseline_ArgsAndEnv$

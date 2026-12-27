@@ -199,10 +199,12 @@ func testBinaryArgs(run string, timeout time.Duration, parallel int) []string {
 	return args
 }
 
-// baselineTestEnv constructs the child environment matching what `go test` sets
-// for test binaries: GONZBD_TEST_WAIT=3s (via testEnv), GOROOT/bin prepended to
-// PATH so subprocesses use the same toolchain as `go test`, PWD set to pkgDir,
-// and GOMAXPROCS overridden when testProcs > 0.
+// baselineTestEnv constructs the child environment for a compiled test binary:
+// GONZBD_TEST_WAIT=3s (via testEnv), GOROOT/bin prepended to PATH and PWD set
+// to pkgDir (matching `go test`), GOROOT set to the active toolchain root
+// (matching Go's GOTOOLCHAIN switcher so a stale GOROOT exported by the caller
+// cannot poison subprocess `go` invocations), and GOMAXPROCS overridden when
+// testProcs > 0.
 func baselineTestEnv(testProcs int, goroot, pkgDir string) []string {
 	env := testEnv()
 	gorootBin := ""
@@ -210,7 +212,7 @@ func baselineTestEnv(testProcs int, goroot, pkgDir string) []string {
 		gorootBin = filepath.Join(goroot, "bin")
 	}
 
-	out := make([]string, 0, len(env)+3)
+	out := make([]string, 0, len(env)+4)
 	var origPath string
 	hasPath := false
 	for _, kv := range env {
@@ -219,12 +221,17 @@ func baselineTestEnv(testProcs int, goroot, pkgDir string) []string {
 			continue
 		case pkgDir != "" && strings.HasPrefix(kv, "PWD="):
 			continue
+		case goroot != "" && strings.HasPrefix(kv, "GOROOT="):
+			continue
 		case gorootBin != "" && strings.HasPrefix(kv, "PATH="):
 			origPath = strings.TrimPrefix(kv, "PATH=")
 			hasPath = true
 			continue
 		}
 		out = append(out, kv)
+	}
+	if goroot != "" {
+		out = append(out, "GOROOT="+goroot)
 	}
 	if gorootBin != "" {
 		if hasPath && origPath != "" {
@@ -369,8 +376,8 @@ type baselineFailure struct {
 // each unique (pkg, tags) is compiled once with `go test -c` under the exact
 // worker -gcflags, and the compiled test binary is executed once per distinct
 // run filter (using the tightest spec timeout for each filter) under
-// GONZBD_TEST_WAIT=3s, GOROOT/bin on PATH, PWD set to the package dir,
-// -test.paniconexit0, and opts.testProcs for GOMAXPROCS.
+// GONZBD_TEST_WAIT=3s, GOROOT set, GOROOT/bin on PATH, PWD set to the package
+// dir, -test.paniconexit0, and opts.testProcs for GOMAXPROCS.
 func runBaseline(root string, display, actual []string, opts baselineOpts) int {
 	start := time.Now()
 	release, err := acquireRunLock(root)

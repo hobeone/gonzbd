@@ -106,8 +106,6 @@ func TestBaseline_PlanGroups(t *testing.T) {
 }
 
 func TestBaseline_ArgsAndEnv(t *testing.T) {
-	t.Parallel()
-
 	cargs := compileTestArgs(baselinePkgKey{pkg: "./a/", tags: "integration"}, "/tmp/p.test", "-N -l")
 	wantCompile := []string{"test", "-c", "-vet=off", "-tags=integration", "-gcflags=-N -l", "-o", "/tmp/p.test", "./a/"}
 	if !slices.Equal(cargs, wantCompile) {
@@ -132,8 +130,9 @@ func TestBaseline_ArgsAndEnv(t *testing.T) {
 		t.Errorf("testBinaryArgs(plain) = %v, want %v", bargsPlain, wantBinPlain)
 	}
 
+	t.Setenv("GOROOT", "/stale/goroot")
 	env := baselineTestEnv(2, "/custom/goroot", "/work/pkgdir")
-	procsCount, pwdCount, pathCount := 0, 0, 0
+	procsCount, pwdCount, pathCount, gorootCount := 0, 0, 0, 0
 	hasWait := false
 	wantBinPrefix := filepath.Join("/custom/goroot", "bin")
 	for _, kv := range env {
@@ -147,6 +146,11 @@ func TestBaseline_ArgsAndEnv(t *testing.T) {
 			pwdCount++
 			if kv != "PWD=/work/pkgdir" {
 				t.Errorf("PWD entry = %q, want PWD=/work/pkgdir", kv)
+			}
+		case strings.HasPrefix(kv, "GOROOT="):
+			gorootCount++
+			if kv != "GOROOT=/custom/goroot" {
+				t.Errorf("GOROOT entry = %q, want GOROOT=/custom/goroot", kv)
 			}
 		case strings.HasPrefix(kv, "PATH="):
 			pathCount++
@@ -163,6 +167,9 @@ func TestBaseline_ArgsAndEnv(t *testing.T) {
 	}
 	if pwdCount != 1 {
 		t.Errorf("PWD entry count = %d, want 1", pwdCount)
+	}
+	if gorootCount != 1 {
+		t.Errorf("GOROOT entry count = %d, want 1", gorootCount)
 	}
 	if pathCount != 1 {
 		t.Errorf("PATH entry count = %d, want 1", pathCount)
